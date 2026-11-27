@@ -186,6 +186,7 @@ class KcmDevice:
         self.baudrate = baudrate
         self.cmd_timeout = cmd_timeout
         self.firmware_version: int | None = None
+        self.channel_config: dict[int, tuple[int, int]] = {}
         self._ser: Any = None
         self._rx_buf = bytearray()
         self._seq = 0
@@ -232,7 +233,8 @@ class KcmDevice:
         """Open the serial port and start the receive thread.
 
         The firmware version of the KCM is read and stored in
-        :attr:`firmware_version`.
+        :attr:`firmware_version`, the own address and the I2C bit rate of
+        each channel in :attr:`channel_config`.
 
         Raises:
             RuntimeError: The pyserial package is not installed.
@@ -268,6 +270,11 @@ class KcmDevice:
             raise
 
         self.firmware_version = version
+        self.channel_config = {}
+        for offset in range(2, len(reply) - 5, 6):
+            channel, address, speed = struct.unpack_from('<BBI', reply,
+                                                         offset)
+            self.channel_config[channel] = (address, speed)
         logger.debug('KCM firmware %d.%d on %s',
                      version >> 8, version & 0xff, self.port)
 
@@ -322,6 +329,40 @@ class KcmDevice:
             True if the channel has a listener.
         """
         return channel in self._listeners
+
+    def disable_unused_channels(self) -> None:
+        """Disable the channels that no interface uses.
+
+        The KCM keeps the configuration of a channel when the serial port
+        is closed, so a channel configured by an earlier user still
+        acknowledges the messages to its own address, which nobody then
+        receives. The own address of each channel without a listener is
+        set to `DISABLED_SLAVE_ADDRESS`, its I2C bit rate is kept.
+
+        Raises:
+            KcmError: The KCM failed to configure a channel.
+        """
+        # the listeners lock is held, so an interface claiming a channel
+        # meanwhile configures it only after it was disabled here; the
+        # receive thread does not take it
+        with self._listeners_lock:
+            for channel, (address, speed) in sorted(
+                    self.channel_config.items()):
+                if channel in self._listeners:
+                    continue
+                if address == DISABLED_SLAVE_ADDRESS:
+                    continue
+                reply = self.command(
+                    CMD_CONFIGURE_I2C_CHANNEL,
+                    struct.pack('<BBI', channel, DISABLED_SLAVE_ADDRESS,
+                                speed),
+                    RSP_STATUS)
+                if len(reply) < 2 or reply[0] != 1:
+                    raise KcmError(f'KCM channel {channel:d} not disabled')
+                self.channel_config[channel] = (DISABLED_SLAVE_ADDRESS,
+                                                speed)
+                logger.debug('KCM channel %d is not used, disabled',
+                             channel)
 
     def _next_seq(self) -> int:
         with self._replies_lock:
@@ -519,6 +560,12 @@ class Kcm(IpmbInterface):
     def open(self) -> None:
         """Open the KCM and configure the channels.
 
+        The channels of the KCM that no interface uses are disabled (see
+        `KcmDevice.disable_unused_channels()`), so that the KCM does not
+        acknowledge messages that nobody receives, e.g. on channel 1
+        (IPMB-B), still configured by an earlier user of both channels,
+        when only channel 0 (IPMB-A) is used.
+
         Raises:
             KcmError: The KCM failed, or a channel is
                 already used by another interface.
@@ -534,6 +581,7 @@ class Kcm(IpmbInterface):
                 claimed.append(channel)
             for channel in self.channels:
                 self._configure(device, channel)
+            device.disable_unused_channels()
         except Exception:
             for channel in claimed:
                 device.remove_listener(channel)
@@ -568,10 +616,12 @@ class Kcm(IpmbInterface):
         """
         address = (DISABLED_SLAVE_ADDRESS if channel in self._disabled
                    else self.slave_address)
+        speed = self._speeds[channel]
         self._check_status(device.command(
             CMD_CONFIGURE_I2C_CHANNEL,
-            struct.pack('<BBI', channel, address, self._speeds[channel]),
+            struct.pack('<BBI', channel, address, speed),
             RSP_STATUS))
+        device.channel_config[channel] = (address, speed)
 
     def _check_channel(self, channel: int) -> None:
         if channel not in self.channels:

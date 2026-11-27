@@ -377,8 +377,9 @@ def test_both_channels_in_use(kcm, interfaces):
     intf = interfaces(slave_address=0x24, channel=1)
     with pytest.raises(KcmError):
         Kcm(slave_address=0x26, channel='ab').open()
-    # neither channel is changed, channel 0 is free again
-    assert kcm.addrs == [0x22, 0x24]
+    # neither channel is changed, channel 0 is free again (disabled as
+    # unused when channel 1 was opened)
+    assert kcm.addrs == [0xfe, 0x24]
     assert intf._device.has_listener(1)
     assert not intf._device.has_listener(0)
     interfaces(channel=0)
@@ -537,6 +538,35 @@ def test_disable_channel_before_open(kcm):
         assert configured(kcm) == [(0, 0xfe), (1, 0x20)]
     finally:
         intf.close()
+
+
+def test_open_disables_unused_channel(kcm, interfaces):
+    """Channel 1, configured by an earlier user, is disabled when only
+    channel 0 is opened, so the KCM acknowledges nothing on it."""
+    kcm.addrs = [0x20, 0x20]
+    interfaces(slave_address=0x24, channel=0)
+    assert configured(kcm) == [(0, 0x24), (1, 0xfe)]
+    assert kcm.addrs == [0x24, 0xfe]
+
+
+def test_open_keeps_channel_of_other_interface(kcm, interfaces):
+    """A channel used by another interface is not disabled."""
+    interfaces(slave_address=0x24, channel=1)
+    interfaces(slave_address=0x26, channel=0)
+    assert configured(kcm) == [(1, 0x24), (0, 0xfe), (0, 0x26)]
+    assert kcm.addrs == [0x26, 0x24]
+
+
+def test_open_disables_unused_channel_once(kcm, interfaces):
+    """A channel already disabled is not configured again."""
+    kcm.addrs = [0x20, 0xfe]
+    interfaces(channel=0)
+    assert [c for c, _ in configured(kcm)] == [0]
+
+
+def test_unused_channel_keeps_its_speed(kcm, interfaces):
+    interfaces(channel=0)
+    assert kcm.written[-1] == (2, struct.pack('<BBI', 1, 0xfe, 100000))
 
 
 def test_close_enables_disabled_channel(kcm, interfaces):

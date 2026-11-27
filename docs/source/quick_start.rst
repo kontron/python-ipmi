@@ -400,7 +400,7 @@ The ``port`` can also be a pyserial URL, e.g. ``socket://localhost:5555`` for a 
 IPMB with the KCM
 *****************
 
-The KCM is connected to both :abbr:`IPMB (Intelligent Platform Management Bus)` buses of a chassis, IPMB-A on channel 0 and IPMB-B on channel 1. Pass the serial port of the KCM and the channel. When the interface is opened, the own IPMB address of the channel is set to ``slave_address`` and its I2C bit rate to ``i2c_speed``.
+The KCM is connected to both :abbr:`IPMB (Intelligent Platform Management Bus)` buses of a chassis, IPMB-A on channel 0 and IPMB-B on channel 1. Pass the serial port of the KCM and the channel. When the interface is opened, the own IPMB address of the channel is set to ``slave_address`` and its I2C bit rate to ``i2c_speed``. A channel of the KCM that no interface uses is disabled then: the KCM keeps the configuration of its channels, and a channel configured earlier, e.g. channel 1 after a session with both channels, would otherwise go on acknowledging messages that nobody receives.
 
 .. code:: python
 
