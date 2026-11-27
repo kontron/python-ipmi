@@ -99,6 +99,23 @@ IMAGE_CAPABILITY_AUTOMATIC_ROLLBACK = 0x02
 IMAGE_CAPABILITY_MANUAL_ROLLBACK = 0x04
 IMAGE_CAPABILITY_SERVICES_AFFECTED = 0x08
 
+# the IPMC global capabilities of Get Target Upgrade Capabilities (HPM.1
+# Table 3-3), bit 0 first: the field of the response and the name in
+# TargetUpgradeCapabilities.capabilities
+TARGET_CAPABILITIES = (
+    ('selftest', 'self_test'),
+    ('automatic_rollback', 'automatic_rollback'),
+    ('manual_rollback', 'manual_rollback'),
+    ('services_affected_by_upgrade', 'services_affected'),
+    ('deferred_activation', 'deferred_activation'),
+    ('ipmc_degraded_during_upgrade', 'ipmc_degraded_during_upgrade'),
+    ('automatic_rollback_overriden', 'automatic_rollback_overridden'),
+    ('firmware_upgrade_undesirable', 'firmware_upgrade_undesirable'),
+)
+
+# the unit of the timeouts of Get Target Upgrade Capabilities in seconds
+TARGET_TIMEOUT_UNIT = 5
+
 # the length of the description of an upload action record
 IMAGE_DESCRIPTION_LENGTH = 21
 
@@ -862,12 +879,32 @@ class TargetUpgradeCapabilities(State):
 
     Attributes:
         version (int): The HPM.1 version.
+        global_capabilities (int): The IPMC global capabilities byte.
+        capabilities (list[str]): The names of the global capabilities that
+            are set, from :data:`TARGET_CAPABILITIES`, e.g.
+            ``'self_test'`` or ``'manual_rollback'``.
+        upgrade_timeout (int): The maximum completion time of the long
+            duration commands in seconds.
+        selftest_timeout (int): The maximum time of the self-test in
+            seconds, 0 without self-test.
+        rollback_timeout (int): The maximum time of a rollback in seconds,
+            0 without rollback.
+        inaccessibility_timeout (int): The maximum time the controller might
+            not respond in seconds, 0 if it is always accessible.
         components (list[int]): The numbers of the components of the
             controller.
     """
 
     def _from_response(self, rsp: Message) -> None:
         self.version = rsp.hpm_1_version
+        self.global_capabilities = int(rsp.capabilities)
+        self.capabilities = [name for field, name in TARGET_CAPABILITIES
+                             if getattr(rsp.capabilities, field)]
+        self.upgrade_timeout = rsp.timeout.upgrade * TARGET_TIMEOUT_UNIT
+        self.selftest_timeout = rsp.timeout.selftest * TARGET_TIMEOUT_UNIT
+        self.rollback_timeout = rsp.timeout.rollback * TARGET_TIMEOUT_UNIT
+        self.inaccessibility_timeout = (rsp.timeout.inaccessibility
+                                        * TARGET_TIMEOUT_UNIT)
         self.components = []
         for i in range(8):
             if rsp.component_present & (1 << i):
@@ -878,6 +915,12 @@ class TargetUpgradeCapabilities(State):
         string = []
         string.append("Target Upgrade Capabilities")
         string.append(f" HPM.1 version: {self.version}")
+        string.append(f" Capabilities: {', '.join(self.capabilities)}")
+        string.append(f" Upgrade timeout: {self.upgrade_timeout} s")
+        string.append(f" Self-test timeout: {self.selftest_timeout} s")
+        string.append(f" Rollback timeout: {self.rollback_timeout} s")
+        string.append(" Inaccessibility timeout: "
+                      f"{self.inaccessibility_timeout} s")
         string.append(f" Components: {self.components}")
         return "\n".join(string)
 

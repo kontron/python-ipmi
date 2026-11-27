@@ -293,8 +293,29 @@ def test_get_target_upgrade_capabilities():
     caps = ipmi.get_target_upgrade_capabilities()
     assert ipmi.requests == [('GetTargetUpgradeCapabilitiesReq', b'\x00')]
     assert caps.version == 0x55
+    assert caps.global_capabilities == 0
+    assert caps.capabilities == []
+    assert caps.upgrade_timeout == 25
+    assert caps.selftest_timeout == 50
+    assert caps.rollback_timeout == 55
+    assert caps.inaccessibility_timeout == 60
     assert caps.components == [0, 1]
     assert 'Components: [0, 1]' in str(caps)
+    assert 'Upgrade timeout: 25 s' in str(caps)
+
+
+@pytest.mark.parametrize('value, names', [
+    (0x01, ['self_test']),
+    (0x16, ['automatic_rollback', 'manual_rollback', 'deferred_activation']),
+    (0xe8, ['services_affected', 'ipmc_degraded_during_upgrade',
+            'automatic_rollback_overridden', 'firmware_upgrade_undesirable']),
+])
+def test_get_target_upgrade_capabilities_global(value, names):
+    ipmi = create_ipmi(TARGET_CAPS_RSP[:3] + bytes([value])
+                       + TARGET_CAPS_RSP[4:])
+    caps = ipmi.get_target_upgrade_capabilities()
+    assert caps.global_capabilities == value
+    assert caps.capabilities == names
 
 
 def test_get_component_property():
