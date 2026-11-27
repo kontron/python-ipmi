@@ -8,7 +8,7 @@ from pyipmi import interfaces, create_connection
 from pyipmi.msgs.sensor import (SetSensorThresholdsRsp, GetSensorThresholdsRsp,
                                 GetSensorReadingRsp, PlatformEventRsp)
 from pyipmi.sensor import (EVENT_READING_TYPE_SENSOR_SPECIFIC, GENERATOR_ID_SMS,
-                           event_offset_to_string,
+                           event_data_to_strings, event_offset_to_string,
                            event_reading_type_to_string,
                            sensor_type_to_string,
                            sensor_type_from_string,
@@ -206,6 +206,10 @@ def test_event_reading_type_to_string(event_reading_type, string):
     (0x6f, 0x08, 0x01, 'Power Supply Failure Detected'),
     (0x6f, 0x23, 0x08, 'Timer Interrupt'),
     (0x6f, 0xf1, 0x03, 'IPMB-A enabled, IPMB-B enabled'),
+    (0x6f, 0xf1, 0x05, 'IPMB-B 400 kHz (FAST-MODE) operation enabled'),
+    (0x6f, 0xf3, 0x04, 'Temperature at or above upper critical'),
+    (0x6f, 0xf7, 0x0e, 'Operational Mode 14'),
+    (0x6f, 0xf8, 0x03, 'Watchdog-initiated reset'),
     # reserved and unknown offsets
     (0x6f, 0x23, 0x04, None),
     (0x01, 0x01, 0x0c, None),
@@ -216,6 +220,49 @@ def test_event_offset_to_string(event_reading_type, sensor_type, offset,
                                 string):
     assert event_offset_to_string(event_reading_type, sensor_type,
                                   offset) == string
+
+
+@pytest.mark.parametrize('event_reading_type, sensor_type, data, strings', [
+    # unspecified event data 2 and 3
+    (0x6f, 0x08, b'\x01\xff\xff', (None, None)),
+    # threshold: trigger reading and threshold
+    (0x01, 0x01, b'\x59\x55\x50', ('Trigger reading', 'Trigger threshold')),
+    # discrete: previous state and severity
+    (0x07, 0x07, b'\x52\x10\xff',
+     ('Previous state Transition to OK, severity Transition to '
+      'Non-Critical from OK', None)),
+    (0x6f, 0x23, b'\x41\xf1\xff', ('Previous state Hard Reset', None)),
+    (0x6f, 0x23, b'\x41\xff\xff', (None, None)),
+    # OEM codes and sensor-specific extension codes
+    (0x6f, 0x08, b'\xa1\x12\x34', ('OEM code', 'OEM code')),
+    (0x6f, 0xf3, b'\xc0\x00\x00',
+     ('Sensor-specific event extension code', None)),
+    # PICMG FRU Hot Swap / VITA FRU State
+    (0x6f, 0xf0, b'\xa4\x31\x00',
+     ('Cause: FRU programmatic action, previous state: M1 - FRU Inactive',
+      'FRU Device ID 0')),
+    (0x6f, 0xf0, b'\xa0\x6e\x01',
+     ('Cause: PICMG: surprise extraction / VITA: surprise power failure, '
+      'previous state: reserved state', 'FRU Device ID 1')),
+    (0x6f, 0xf0, b'\xa1\xb0\x00',
+     ('Cause: reserved cause, previous state: M0 - FRU Not Installed',
+      'FRU Device ID 0')),
+    # IPMB link: channel, override state and local status of both IPMBs
+    (0x6f, 0xf1, b'\xa1\x00\xb8',
+     ('Channel 0', 'IPMB-B: Local Control, Unable to drive clock LO; '
+      'IPMB-A: Local Control, No Failure')),
+    (0x6f, 0xf1, b'\xa2\x50\x07',
+     ('Channel 5', 'IPMB-B: Override (isolated), No Failure; '
+      'IPMB-A: Override (isolated), Undiagnosed Communications Failure')),
+    # VITA Payload Mode and IPMC Reset Type
+    (0x6f, 0xf7, b'\xa3\x12\xff',
+     ('transition complete, previous mode 2', 'Error code 0xff')),
+    (0x6f, 0xf8, b'\x81\x00\xff', ('FRU Device ID 0', None)),
+])
+def test_event_data_to_strings(event_reading_type, sensor_type, data,
+                               strings):
+    assert event_data_to_strings(event_reading_type, sensor_type,
+                                 data) == strings
 
 
 @pytest.mark.parametrize('sdr_count, data', [(False, b''), (True, b'\x01')])

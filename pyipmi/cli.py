@@ -395,6 +395,11 @@ def print_sel_entry_details(entry: pyipmi.sel.SelEntry,
               f"{' '.join(f'{b:02x}' for b in entry.event_data)}")
         print(f'Description:     [0x{entry.event_offset:02x}] '
               f'{entry.event_to_string()}')
+        for number, text in zip((2, 3), entry.event_data_to_strings(),
+                                strict=True):
+            if text is not None:
+                print(f'Event Data {number}:    '
+                      f'[0x{entry.event_data[number - 1]:02x}] {text}')
         values = sel_entry_values(entry, record)
         if values is not None:
             print(f'Values:          {values}')

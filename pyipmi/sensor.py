@@ -38,7 +38,7 @@ Example:
 from __future__ import annotations
 
 from array import array
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator, Sequence
 from fnmatch import fnmatchcase
 
 from .errors import NotSupportedError
@@ -504,13 +504,179 @@ SENSOR_SPECIFIC_EVENT_STRINGS = {
     0xf1: ('IPMB-A disabled, IPMB-B disabled',
            'IPMB-A enabled, IPMB-B disabled',
            'IPMB-A disabled, IPMB-B enabled',
-           'IPMB-A enabled, IPMB-B enabled'),
+           'IPMB-A enabled, IPMB-B enabled',
+           # VITA 46.11 only (Table 10.2.2-2)
+           'IPMB-A 400 kHz (FAST-MODE) operation enabled',
+           'IPMB-B 400 kHz (FAST-MODE) operation enabled'),
     0xf2: ('Module Handle Closed',
            'Module Handle Opened',
            'Quiesced',
            'Backend Power Failure',
            'Backend Power Shut Down'),
+    # the FRU Temperature sensor of VITA 46.11 (Table 10.2.5-2)
+    0xf3: ('Temperature at or below lower non-critical',
+           'Temperature at or below lower critical',
+           'Temperature at or below lower non-recoverable',
+           'Temperature at or above upper non-critical',
+           'Temperature at or above upper critical',
+           'Temperature at or above upper non-recoverable'),
+    # the Payload Mode sensor of VITA 46.11, the current operational mode
+    # (Table 10.2.8-2)
+    0xf7: tuple(f'Operational Mode {mode}' for mode in range(15)),
+    # the IPMC Reset Type sensor of VITA 46.11 (Table 10.2.9-2)
+    0xf8: ('Reset of an unknown type',
+           'Cold reset',
+           'Warm reset',
+           'Watchdog-initiated reset'),
 }
+
+# The Cause of State Change of the FRU Hot Swap event of PICMG 3.0 (Table
+# 3-23) and the FRU State event of VITA 46.11 (Table 10.2.1-3); the values
+# 2h, 6h and Ah differ.
+FRU_STATE_CHANGE_CAUSES = {
+    0x0: 'Normal State Change',
+    0x1: 'Commanded by Shelf/Chassis Manager with Set FRU Activation',
+    0x2: 'PICMG: operator changed a Handle Switch',
+    0x3: 'FRU programmatic action',
+    0x4: 'Communication Lost or Regained',
+    0x5: 'Communication Lost or Regained, locally detected',
+    0x6: 'PICMG: surprise extraction / VITA: surprise power failure',
+    0x7: 'State Change due to provided information',
+    0x8: 'Invalid Hardware Address Detected',
+    0x9: 'Unexpected Deactivation',
+    0xa: 'PICMG: surprise power failure',
+    0xf: 'Cause Unknown',
+}
+
+# The Local Status of an IPMB in the IPMB link event of PICMG 3.0 (Table
+# 3-69) and VITA 46.11 (Table 10.2.2-2)
+IPMB_LOCAL_STATUS = (
+    'No Failure',
+    'Unable to drive clock HI',
+    'Unable to drive data HI',
+    'Unable to drive clock LO',
+    'Unable to drive data LO',
+    'Clock low timeout',
+    'Under test',
+    'Undiagnosed Communications Failure',
+)
+
+# The Transition Status of the Payload Mode event of VITA 46.11 (Table
+# 10.2.8-2)
+PAYLOAD_MODE_TRANSITIONS = {
+    0x0: 'transition in progress',
+    0x1: 'transition complete',
+    0x2: 'transition failed',
+}
+
+# The use of event data 2 and 3 given by event data 1 [7:6] and [5:4]
+# (IPMI v2.0 table 29-6) for the cases without a decoding of their own
+_EVENT_DATA_USE = {
+    2: 'OEM code',
+    3: 'Sensor-specific event extension code',
+}
+
+
+def _fru_state_event_data(event_data: Sequence[int]
+                          ) -> tuple[str | None, str | None]:
+    cause = event_data[1] >> 4
+    previous = event_data[1] & 0x0f
+    cause_text = FRU_STATE_CHANGE_CAUSES.get(cause, 'reserved cause')
+    previous_text = (_FRU_STATES[previous] if previous < len(_FRU_STATES)
+                     else 'reserved state')
+    return (f'Cause: {cause_text}, previous state: {previous_text}',
+            f'FRU Device ID {event_data[2]}')
+
+
+def _ipmb_link_event_data(event_data: Sequence[int]
+                          ) -> tuple[str | None, str | None]:
+    def link(nibble: int) -> str:
+        control = 'Local Control' if nibble & 0x8 else 'Override (isolated)'
+        return f'{control}, {IPMB_LOCAL_STATUS[nibble & 0x7]}'
+    return (f'Channel {event_data[1] >> 4}',
+            f'IPMB-B: {link(event_data[2] >> 4)}; '
+            f'IPMB-A: {link(event_data[2] & 0x0f)}')
+
+
+def _payload_mode_event_data(event_data: Sequence[int]
+                             ) -> tuple[str | None, str | None]:
+    transition = PAYLOAD_MODE_TRANSITIONS.get(event_data[1] >> 4,
+                                              'reserved transition status')
+    return (f'{transition}, previous mode {event_data[1] & 0x0f}',
+            f'Error code 0x{event_data[2]:02x}')
+
+
+def _ipmc_reset_event_data(event_data: Sequence[int]
+                           ) -> tuple[str | None, str | None]:
+    return f'FRU Device ID {event_data[1]}', None
+
+
+# The decoders of the OEM codes in event data 2 and 3 of the sensor-specific
+# events of PICMG 3.0 and VITA 46.11, by sensor type
+_OEM_EVENT_DATA_DECODERS: dict[
+        int, Callable[[Sequence[int]], tuple[str | None, str | None]]] = {
+    0xf0: _fru_state_event_data,
+    0xf1: _ipmb_link_event_data,
+    0xf7: _payload_mode_event_data,
+    0xf8: _ipmc_reset_event_data,
+}
+
+
+def event_data_to_strings(event_reading_type: int, sensor_type: int,
+                          event_data: Sequence[int]
+                          ) -> tuple[str | None, str | None]:
+    """Return the descriptions of event data 2 and 3 of an event.
+
+    Event data 1 tells what event data 2 and 3 hold (IPMI v2.0 table
+    29-6): the trigger reading and threshold of a threshold event, the
+    previous state and the severity of a discrete event, an OEM code or a
+    sensor-specific event extension code. The OEM codes of the FRU Hot
+    Swap / FRU State, IPMB link, Payload Mode and IPMC Reset Type events
+    of PICMG 3.0 and VITA 46.11 are decoded.
+
+    Args:
+        event_reading_type: The event/reading type.
+        sensor_type: The sensor type.
+        event_data: The event data bytes 1 - 3.
+
+    Returns:
+        The descriptions of event data 2 and 3, None for a byte that is
+        unspecified.
+    """
+    use2 = (event_data[0] >> 6) & 0x3
+    use3 = (event_data[0] >> 4) & 0x3
+    if (event_reading_type == EVENT_READING_TYPE_SENSOR_SPECIFIC
+            and (use2 == 2 or use3 == 2)
+            and sensor_type in _OEM_EVENT_DATA_DECODERS):
+        data2, data3 = _OEM_EVENT_DATA_DECODERS[sensor_type](event_data)
+        return (data2 if use2 == 2 else None,
+                data3 if use3 == 2 else None)
+
+    data2 = _EVENT_DATA_USE.get(use2)
+    data3 = _EVENT_DATA_USE.get(use3)
+    if event_reading_type == EVENT_READING_TYPE_CODE_THRESHOLD:
+        if use2 == 1:
+            data2 = 'Trigger reading'
+        if use3 == 1:
+            data3 = 'Trigger threshold'
+    elif use2 == 1:
+        severity = event_data[1] >> 4
+        previous = event_data[1] & 0x0f
+        parts = []
+        if previous != 0xf:
+            text = event_offset_to_string(event_reading_type, sensor_type,
+                                          previous)
+            parts.append('previous state '
+                         + (text or f'offset 0x{previous:x}'))
+        if severity != 0xf:
+            text = event_offset_to_string(0x07, 0, severity)
+            parts.append('severity ' + (text or f'offset 0x{severity:x}'))
+        if parts:
+            text = ', '.join(parts)
+            data2 = text[0].upper() + text[1:]
+        else:
+            data2 = None
+    return data2, data3
 
 
 def sensor_type_to_string(sensor_type: int) -> str:

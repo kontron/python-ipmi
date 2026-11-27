@@ -355,6 +355,16 @@ def test_sel_entry_threshold_event_values(event_desc, event_data, values):
     assert entry.threshold_event_values() == values
 
 
+def test_sel_entry_event_data_to_strings():
+    # a FRU State event of a VITA 46.11 IPMC: M1 -> M4, commanded by the
+    # Chassis Manager, FRU 0
+    entry = sel_entry(sensor_type=0xf0, sensor_number=0, event_desc=0x6f,
+                      event_data=(0xa4, 0x11, 0x00))
+    assert entry.event_data_to_strings() == (
+        'Cause: Commanded by Shelf/Chassis Manager with Set FRU Activation, '
+        'previous state: M1 - FRU Inactive', 'FRU Device ID 0')
+
+
 # SEL info: version 0x51, 3 entries, 0x0400 free bytes, the timestamps of
 # the last addition and erase, all operations supported
 SEL_INFO_RSP = (b'\x00\x51\x03\x00\x00\x04\x78\x56\x34\x12'

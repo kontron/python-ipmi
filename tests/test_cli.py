@@ -1451,6 +1451,8 @@ class TestSelList:
                 'Event Direction: [0x0] Asserted\n'
                 'Event Data:      59 55 50\n'
                 'Description:     [0x09] Upper Critical going high\n'
+                'Event Data 2:    [0x55] Trigger reading\n'
+                'Event Data 3:    [0x50] Trigger threshold\n'
                 'Values:          Reading [0x55] 85.000, '
                 'Threshold [0x50] 80.000\n'
                 'Raw Data:        01 00 02 00 10 20 68 20 00 04 01 04 01 59 '

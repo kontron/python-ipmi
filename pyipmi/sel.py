@@ -44,7 +44,8 @@ from .msgs import create_request_by_name, Message
 from .msgs import constants
 from .event import EVENT_ASSERTION, EVENT_DEASSERTION
 from .sensor import (EVENT_READING_TYPE_CODE_THRESHOLD,
-                     event_offset_to_string, sensor_type_to_string)
+                     event_data_to_strings, event_offset_to_string,
+                     sensor_type_to_string)
 
 from .helper import clear_repository_helper
 from .state import State
@@ -655,6 +656,18 @@ class SelEntry(State):
                 string = (f'Event Type 0x{self.event_type:02x} '
                           f'Offset 0x{self.event_offset:02x}')
         return string
+
+    def event_data_to_strings(self) -> tuple[str | None, str | None]:
+        """Return the descriptions of event data 2 and 3.
+
+        See :func:`pyipmi.sensor.event_data_to_strings`.
+
+        Returns:
+            The descriptions of event data 2 and 3, None for a byte that is
+            unspecified.
+        """
+        return event_data_to_strings(self.event_type, self.sensor_type,
+                                     self.event_data)
 
     def direction_to_string(self) -> str:
         """Return 'Asserted' or 'Deasserted'."""
