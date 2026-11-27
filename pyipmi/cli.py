@@ -858,8 +858,54 @@ def sdr_event_strings(record: SdrSensorRecord, mask: int) -> list[str]:
     return strings
 
 
-def sdr_show_sensor(s: SdrSensorRecord) -> None:
-    """Print the fields of a full, compact or event-only sensor record."""
+def sdr_show_reading(ipmi: pyipmi.Ipmi,
+                     s: pyipmi.sdr.SdrFullSensorRecord
+                     | pyipmi.sdr.SdrCompactSensorRecord) -> None:
+    """Read the sensor of a record and print its reading and states.
+
+    A sensor of another owner than the target is not read, as it would be
+    read from the target. Without a target the sensor is always read.
+    """
+    target = ipmi.target.ipmb_address if ipmi.target is not None else None
+    if target is not None and s.owner_id != target:
+        print_sdr_field('Sensor Reading',
+                        f'not read, the owner is not the target '
+                        f'0x{target:02x}')
+        return
+    try:
+        reading = ipmi.read_sensor(s)
+    except pyipmi.errors.CompletionCodeError as e:
+        print_sdr_field('Sensor Reading',
+                        f'ERR: CC={format_completion_code(e)}')
+        return
+
+    if reading.raw is None:
+        value = 'na (reading unavailable)'
+    elif reading.value is not None:
+        value = f'[0x{reading.raw:02x}] {format_analog_value(reading.value)}'
+        if reading.unit:
+            value = f'{value} {reading.unit}'
+    else:
+        value = f'[0x{reading.raw:02x}]'
+    print_sdr_field('Sensor Reading', value)
+
+    if reading.states is None:
+        print_sdr_field('Sensor States', 'na')
+        return
+    names = reading.state_names()
+    if not names and (s.event_reading_type_code
+                      == pyipmi.sensor.EVENT_READING_TYPE_CODE_THRESHOLD):
+        names = ['ok']
+    print_sdr_list_field('Sensor States',
+                         [f'[0x{reading.states:04x}]'] + names)
+
+
+def sdr_show_sensor(s: SdrSensorRecord,
+                    ipmi: pyipmi.Ipmi | None = None) -> None:
+    """Print the fields of a full, compact or event-only sensor record.
+
+    With a connection, the sensor of a full or compact record is read.
+    """
     sensor_type = sdr_sensor_type(s)
     event_type = s.event_reading_type_code
     threshold_based = (event_type
@@ -883,6 +929,9 @@ def sdr_show_sensor(s: SdrSensorRecord) -> None:
 
     if isinstance(s, pyipmi.sdr.SdrEventOnlySensorRecord):
         return
+
+    if ipmi is not None:
+        sdr_show_reading(ipmi, s)
 
     if isinstance(s, pyipmi.sdr.SdrFullSensorRecord) and threshold_based:
         # the readable thresholds are in the reading mask
@@ -910,8 +959,13 @@ def sdr_show_sensor(s: SdrSensorRecord) -> None:
                              + sdr_event_strings(s, mask & events))
 
 
-def sdr_show(s: pyipmi.sdr.SdrCommon) -> None:
-    """Print the fields of a record, without reading the sensor."""
+def sdr_show(s: pyipmi.sdr.SdrCommon,
+             ipmi: pyipmi.Ipmi | None = None) -> None:
+    """Print the fields of a record.
+
+    With a connection, the sensor of a full or compact sensor record is
+    read and its reading and states are printed.
+    """
     print_sdr_field('Record ID', f'0x{s.id:04x}')
     type_name = pyipmi.sdr.sdr_type_to_string(s.type)
     print_sdr_field('Record Type', f'[0x{s.type:02x}] {type_name}')
@@ -926,7 +980,7 @@ def sdr_show(s: pyipmi.sdr.SdrCommon) -> None:
     if isinstance(s, (pyipmi.sdr.SdrFullSensorRecord,
                       pyipmi.sdr.SdrCompactSensorRecord,
                       pyipmi.sdr.SdrEventOnlySensorRecord)):
-        sdr_show_sensor(s)
+        sdr_show_sensor(s, ipmi)
     elif isinstance(s, pyipmi.sdr.SdrFruDeviceLocator):
         print_sdr_field('Device Access Address',
                         f'0x{s.device_access_address << 1:02x}')
@@ -997,7 +1051,7 @@ def cmd_sdr_show_raw(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
 def cmd_sdr_show(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
     try:
         s = ipmi.get_device_sdr(args.sdr_id)
-        sdr_show(s)
+        sdr_show(s, ipmi)
     except ValueError:
         print('')
 
@@ -1005,7 +1059,7 @@ def cmd_sdr_show(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
 def cmd_sdr_show_all(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
     for s in ipmi.device_sdr_entries():
         try:
-            sdr_show(s)
+            sdr_show(s, ipmi)
         except ValueError:
             pass
         print()
@@ -1031,7 +1085,7 @@ def cmd_sdr_list(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
 
     if args.details:
         for s in records:
-            sdr_show(s)
+            sdr_show(s, ipmi)
             print()
         return
 

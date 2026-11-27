@@ -850,6 +850,59 @@ class TestSdrShow:
         assert ('Event/Reading Type:     [0x01] Threshold\n'
                 'Unit:                   [0xc0 0x04 0x00] Volts\n') in out
 
+    @pytest.mark.parametrize('rsp, lines', [
+        # 85 degrees C, upper non-critical crossed
+        (b'\x00\x55\xc0\x08\x00',
+         'Sensor Reading:         [0x55] 85.000 degrees C\n'
+         'Sensor States:          [0x0008]\n'
+         '                        Upper Non-critical\n'),
+        # no threshold crossed
+        (b'\x00\x28\xc0\x00\x00',
+         'Sensor Reading:         [0x28] 40.000 degrees C\n'
+         'Sensor States:          [0x0000]\n'
+         '                        ok\n'),
+        # reading unavailable, no states
+        (b'\x00\x00\xe0',
+         'Sensor Reading:         na (reading unavailable)\n'
+         'Sensor States:          na\n'),
+        # the sensor is not present
+        (b'\xcb', 'Sensor Reading:         ERR: CC=0xcb (Requested data '
+                   'not present)\n'),
+    ])
+    def test_full_sensor_record_reading(self, capsys, rsp, lines):
+        ipmi = create_ipmi(rsp)
+        cli.sdr_show(SdrCommon.from_data(self.FULL_RECORD), ipmi)
+
+        assert ipmi.requests == [('GetSensorReadingReq', b'\x04')]
+        out = capsys.readouterr().out
+        assert ('Event/Reading Type:     [0x01] Threshold\n' + lines
+                + 'Upper Non-recoverable:  ') in out
+
+    def test_compact_sensor_record_reading(self, capsys):
+        # the sensor of the controller 0x82: slot fault and device
+        # installed asserted
+        ipmi = create_ipmi(b'\x00\x00\xc0\x05\x00')
+        ipmi.target = pyipmi.Target(ipmb_address=0x82)
+        cli.sdr_show(SdrCommon.from_data(self.COMPACT_RECORD), ipmi)
+
+        out = capsys.readouterr().out
+        assert ('Event/Reading Type:     [0x6f] Sensor-specific\n'
+                'Sensor Reading:         [0x00]\n'
+                'Sensor States:          [0x0005]\n'
+                '                        Fault Status Asserted\n'
+                '                        Slot / Connector Device '
+                'Installed/Attached\n'
+                'Assertion Events:       ') in out
+
+    def test_sensor_record_of_another_owner(self, capsys):
+        # the compact record belongs to 0x82, the target is 0x20
+        ipmi = create_ipmi(b'\x00\x00\xc0\x05\x00')
+        cli.sdr_show(SdrCommon.from_data(self.COMPACT_RECORD), ipmi)
+
+        assert ipmi.requests == []
+        assert ('Sensor Reading:         not read, the owner is not the '
+                'target 0x20\n') in capsys.readouterr().out
+
     def test_mc_device_locator_record(self, capsys):
         data = [0x00, 0x01, 0x51, 0x12, 0x0f, 0x20, 0x00, 0x00,
                 0x29, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0xc4,
@@ -1334,23 +1387,25 @@ class TestSdrList:
                             '| 0x0')
 
     def test_sdr_list_details(self, capsys):
-        ipmi = MagicMock()
-        ipmi.get_device_id.return_value.supports_function.return_value = True
-        ipmi.sdr_entries.return_value = [
+        ipmi = create_ipmi({'GetSensorReading': b'\x00\x55\xc0\x08\x00'})
+        ipmi.sdr_entries = MagicMock(return_value=[
             SdrCommon.from_data(TestSdrShow.FULL_RECORD),
-            SdrCommon.from_data(TestSdrShow.COMPACT_RECORD)]
+            SdrCommon.from_data(TestSdrShow.COMPACT_RECORD)])
         cli.cmd_sdr_list(ipmi, argparse.Namespace(details=True))
 
-        # only the values of the records are printed
-        ipmi.get_sensor_reading.assert_not_called()
+        # the sensor of the target 0x20 is read, the one of 0x82 not
+        assert ipmi.requests == [('GetSensorReadingReq', b'\x04')]
         out = capsys.readouterr().out
         assert 'SDR-ID' not in out
         assert ('Record ID:              0x0001\n'
                 'Record Type:            [0x01] Full Sensor Record\n'
                 'Name:                   CPU Temp\n') in out
+        assert 'Sensor Reading:         [0x55] 85.000 degrees C\n' in out
         assert ('\n\nRecord ID:              0x00d3\n'
                 'Record Type:            [0x02] Compact Sensor Record\n'
                 'Name:                   A4:Pres SFP-1\n') in out
+        assert ('Sensor Reading:         not read, the owner is not the '
+                'target 0x20\n') in out
 
     def test_sdr_list_options(self):
         parser = build_parser()
