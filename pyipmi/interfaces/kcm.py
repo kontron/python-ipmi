@@ -384,8 +384,8 @@ class KcmDevice:
             KcmError: The device is not open, the frame is too long, or
                 no reply within the command timeout.
         """
-        ser = self._ser
-        if ser is None:
+        port = self._ser
+        if port is None:
             raise KcmError('KCM is not open')
         seq = self._next_seq()
         payload = struct.pack('<H', seq) + data
@@ -400,7 +400,7 @@ class KcmDevice:
         try:
             frame = encode_frame(cmd, payload)
             logger.debug('KCM TX %s', frame[1:-1].decode())
-            ser.write(frame)
+            port.write(frame)
 
             deadline = time.monotonic() + self.cmd_timeout
             while True:
