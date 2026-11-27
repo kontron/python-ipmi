@@ -1368,23 +1368,62 @@ class TestSdrList:
         return record
 
     def test_sdr_list(self, capsys):
-        ipmi = MagicMock()
-        ipmi.get_device_id.return_value.supports_function.return_value = True
-        ipmi.sdr_entries.return_value = [self.full_record(),
-                                                    self.compact_record()]
-        # the states 0 are valid, as the sensor number 0
-        ipmi.get_sensor_reading.return_value = (25, 0)
+        ipmi = create_ipmi({'GetSensorReading': [
+            b'\x00\x55\xc0\x08\x00',    # 85 degrees C, unc crossed
+            b'\x00\x00\xc0\x05\x00',    # slot fault, device installed
+        ]})
+        ipmi.sdr_entries = MagicMock(return_value=[
+            SdrCommon.from_data(TestSdrShow.FULL_RECORD),
+            SdrCommon.from_data(TestSdrShow.COMPACT_RECORD)])
 
         cli.cmd_sdr_list(ipmi, argparse.Namespace(details=False))
 
-        # the sensors are read with the LUN of their owner
-        assert ipmi.get_sensor_reading.call_args_list == [
-            ((0, 1),), ((0, 1),)]
         lines = capsys.readouterr().out.splitlines()
-        assert lines[2] == ('0x0001 |   0 | Temp               |    25.000 '
-                            '| 0x0')
-        assert lines[3] == ('0x0002 |   0 | State              |        25 '
-                            '| 0x0')
+        assert lines[0] == ('SDR-ID | Num | Device String      | Value'
+                            '                | States | Description')
+        assert lines[2] == ('0x0001 |   4 | CPU Temp           | 85.000 '
+                            'degrees C     | 0x0008 | Upper Non-critical')
+        assert lines[3] == ('0x00d3 | 211 | A4:Pres SFP-1      | -       '
+                            '             | 0x0005 | Fault Status Asserted, '
+                            'Slot / Connector Device Installed/Attached')
+
+    def test_sdr_list_lun(self):
+        # the sensors are read with the LUN of their owner
+        record = SdrCommon.from_data(TestSdrShow.FULL_RECORD)
+        record.owner_lun = 1
+        ipmi = MagicMock()
+        ipmi.sdr_entries.return_value = [record]
+        ipmi.read_sensor.return_value = pyipmi.sensor.SensorReading(
+            record, 0x28, 40.0, 'degrees C', 0)
+        cli.cmd_sdr_list(ipmi, argparse.Namespace(details=False))
+        ipmi.read_sensor.assert_called_once_with(record)
+
+    @pytest.mark.parametrize('rsp, value, states', [
+        # a compact threshold sensor has no conversion
+        (b'\x00\x19\xc0\x00\x00', '0x19 (raw)', '0x0000 | ok'),
+        (b'\x00\x00\xe0', 'na', 'na     | na'),
+    ])
+    def test_sdr_list_compact_threshold(self, capsys, rsp, value, states):
+        data = bytearray(TestSdrShow.COMPACT_RECORD)
+        data[5] = 0x20
+        data[13] = 0x01
+        data[21] = 0x04
+        ipmi = create_ipmi(rsp)
+        ipmi.sdr_entries = MagicMock(
+            return_value=[SdrCommon.from_data(bytes(data))])
+        cli.cmd_sdr_list(ipmi, argparse.Namespace(details=False))
+        line = capsys.readouterr().out.splitlines()[2]
+        assert line == (f'0x00d3 | 211 | A4:Pres SFP-1      | {value:<20} | '
+                        f'{states}')
+
+    def test_sdr_list_error(self, capsys):
+        ipmi = create_ipmi(b'\xcb')
+        ipmi.sdr_entries = MagicMock(
+            return_value=[SdrCommon.from_data(TestSdrShow.FULL_RECORD)])
+        cli.cmd_sdr_list(ipmi, argparse.Namespace(details=False))
+        assert capsys.readouterr().out.splitlines()[2] == (
+            '0x0001 |   4 | CPU Temp           | ERR: CC=0xcb (Requested '
+            'data not present) | na     | na')
 
     def test_sdr_list_details(self, capsys):
         ipmi = create_ipmi({'GetSensorReading': b'\x00\x55\xc0\x08\x00'})
@@ -1414,9 +1453,10 @@ class TestSdrList:
         assert parser.parse_args(['sdr', 'list', '--details']).details
 
     def test_print_sdr_list_entry_not_available(self, capsys):
-        cli.print_sdr_list_entry(3, None, 'Other', None, None)
+        cli.print_sdr_list_entry(3, None, 'Other')
         assert capsys.readouterr().out == (
-            '0x0003 |  na | Other              |      None | na\n')
+            '0x0003 |  na | Other              | na                   | '
+            'na     | na\n')
 
 
 class TestSelList:

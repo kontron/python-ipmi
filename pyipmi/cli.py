@@ -1065,15 +1065,31 @@ def cmd_sdr_show_all(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
         print()
 
 
-def print_sdr_list_entry(record_id: int, number: int | str | None,
-                         id_string: str | None, value: object,
-                         states: int | None) -> None:
-    # sensor number 0 and the states 0 are valid
+def print_sdr_list_entry(record_id: int, number: int | None,
+                         id_string: str | None, value: str = 'na',
+                         states: str = 'na', description: str = 'na') -> None:
+    # sensor number 0 is valid
     number_str = 'na' if number is None else str(number)
-    states_str = 'na' if states is None else hex(states)
+    print(f"0x{record_id:04x} | {number_str:>3} | {id_string!s:<18} | "
+          f"{value:<20} | {states:<6} | {description}")
 
-    print(f"0x{record_id:04x} | {number_str!s:>3} | {id_string!s:<18} | "
-          f"{value!s:>9} | {states_str}")
+
+def format_sdr_list_reading(reading: pyipmi.sensor.SensorReading
+                            ) -> tuple[str, str, str]:
+    """Return the value, the states and their description for sdr list.
+
+    The value is converted to the sensor unit; a threshold sensor of a
+    compact record, which has no conversion, gives its raw value. The
+    states are the bit mask, the description the names of the states.
+    """
+    (value, names) = format_sensor_reading(reading)
+    if (value == '-' and reading.record.event_reading_type_code
+            == pyipmi.sensor.EVENT_READING_TYPE_CODE_THRESHOLD):
+        value = ('na' if reading.raw is None
+                 else f'0x{reading.raw:02x} (raw)')
+    if reading.states is None:
+        return (value, 'na', 'na')
+    return (value, f'0x{reading.states:04x}', names)
 
 
 def cmd_sdr_list(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
@@ -1089,35 +1105,26 @@ def cmd_sdr_list(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
             print()
         return
 
-    print("SDR-ID |     | Device String      |")
-    print("=======|=====|====================|====================")
+    print("SDR-ID | Num | Device String      | Value                | "
+          "States | Description")
+    print("=======|=====|====================|======================|"
+          "========|====================")
 
     for s in records:
+        id_string = getattr(s, 'device_id_string', None)
+        if not isinstance(s, (pyipmi.sdr.SdrFullSensorRecord,
+                              pyipmi.sdr.SdrCompactSensorRecord)):
+            print_sdr_list_entry(s.id, None, id_string)
+            continue
         try:
-            number = None
-            value: int | str | None = None
-            states = None
-
-            if isinstance(s, pyipmi.sdr.SdrFullSensorRecord):
-                (raw, states) = ipmi.get_sensor_reading(s.number, s.owner_lun)
-                number = s.number
-                if raw is not None:
-                    value = format_analog_value(
-                        s.convert_sensor_raw_to_value(raw))
-
-            elif isinstance(s, pyipmi.sdr.SdrCompactSensorRecord):
-                (value, states) = ipmi.get_sensor_reading(s.number,
-                                                          s.owner_lun)
-                number = s.number
-
-            id_string = getattr(s, 'device_id_string', None)
-
-            print_sdr_list_entry(s.id, number, id_string, value, states)
-
+            reading = ipmi.read_sensor(s)
         except pyipmi.errors.CompletionCodeError as e:
-            if s.type in (pyipmi.sdr.SDR_TYPE_COMPACT_SENSOR_RECORD,
-                          pyipmi.sdr.SDR_TYPE_FULL_SENSOR_RECORD):
-                print(f'0x{s.id:04x} | {s.number:3d} | {s.device_id_string:18s} | ERR: CC={format_completion_code(e)}')
+            print_sdr_list_entry(s.id, s.number, id_string,
+                                 f'ERR: CC={format_completion_code(e)}')
+            continue
+        (value, states, description) = format_sdr_list_reading(reading)
+        print_sdr_list_entry(s.id, s.number, id_string, value, states,
+                             description)
 
 
 # the update types of the SDR repository info
