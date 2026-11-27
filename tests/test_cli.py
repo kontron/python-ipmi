@@ -216,6 +216,7 @@ class TestParser:
         ('sel aux-status mca', 'cmd_sel_aux_status'),
         ('sensor rearm 3', 'cmd_sensor_rearm'),
         ('hpm capabilities', 'cmd_hpm_capabilities'),
+        ('hpm info', 'cmd_hpm_info'),
         ('hpm install file.img 2', 'cmd_hpm_install'),
         ('picmg frucontrol cr', 'cmd_picmg_frucontrol_cold_reset'),
         ('picmg power get', 'cmd_picmg_get_power'),
@@ -1093,6 +1094,50 @@ def test_bmc_info_manufacturer_name(capsys, manufacturer, name):
     # the IDs are shown in decimal and hex
     assert 'Device ID:          4 (0x04)\n' in out
     assert 'Product ID:         1701 (0x06a5)\n' in out
+
+
+class TestHpmInfo:
+    def test_info(self, capsys):
+        ipmi = create_ipmi({
+            # HPM.1 version 0, automatic and manual rollback, deferred
+            # activation, timeouts 1, 0, 12 and 3 (5 s units), component 1
+            'GetTargetUpgradeCapabilities':
+                b'\x00\x00\x00\x16\x01\x00\x0c\x03\x02',
+            'GetComponentProperties': [
+                b'\x00\x00\x15',                 # general properties
+                b'\x00\x00\x01\x05',             # current version
+                b'\x00\x00IPMC\x00',              # description
+                b'\x00\x00\x01\x04',             # rollback version
+                b'\x83',                         # deferred: invalid selector
+            ],
+        })
+        args = build_parser().parse_args(['hpm', 'info'])
+        args.func(ipmi, args)
+        assert [name for name, _ in ipmi.requests] == (
+            ['GetTargetUpgradeCapabilitiesReq']
+            + ['GetComponentPropertiesReq'] * 5)
+        assert capsys.readouterr().out == (
+            'HPM.1 version           : 0\n'
+            'Global capabilities     : 0x16\n'
+            '    Self-test:                     no\n'
+            '    Automatic rollback:            yes\n'
+            '    Manual rollback:               yes\n'
+            '    Services affected by upgrade:  no\n'
+            '    Deferred activation:           yes\n'
+            '    IPMC degraded during upgrade:  no\n'
+            '    Automatic rollback overridden: no\n'
+            '    Firmware upgrade undesirable:  no\n'
+            'Upgrade timeout         : 5 s\n'
+            'Self-test timeout       : 0 s\n'
+            'Rollback timeout        : 60 s\n'
+            'Inaccessibility timeout : 15 s\n'
+            'Components              : 1\n'
+            'Component 1\n'
+            '    General: rollback_is_supported, preparation, '
+            'deferred_activation\n'
+            '    Current version: 1.5\n'
+            '    Description: IPMC\n'
+            '    Rollback version: 1.4\n')
 
 
 class TestBmcEventReceiver:

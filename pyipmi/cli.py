@@ -1263,6 +1263,40 @@ def cmd_hpm_capabilities(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
             print(f"  {prop}")
 
 
+# the labels of the IPMC global capabilities, by the names of
+# pyipmi.hpm.TARGET_CAPABILITIES
+HPM_CAPABILITY_LABELS = {
+    'self_test': 'Self-test',
+    'automatic_rollback': 'Automatic rollback',
+    'manual_rollback': 'Manual rollback',
+    'services_affected': 'Services affected by upgrade',
+    'deferred_activation': 'Deferred activation',
+    'ipmc_degraded_during_upgrade': 'IPMC degraded during upgrade',
+    'automatic_rollback_overridden': 'Automatic rollback overridden',
+    'firmware_upgrade_undesirable': 'Firmware upgrade undesirable',
+}
+
+
+def cmd_hpm_info(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
+    cap = ipmi.get_target_upgrade_capabilities()
+
+    print(f'HPM.1 version           : {cap.version:d}')
+    print(f'Global capabilities     : 0x{cap.global_capabilities:02x}')
+    for _, name in pyipmi.hpm.TARGET_CAPABILITIES:
+        state = 'yes' if name in cap.capabilities else 'no'
+        print(f'    {HPM_CAPABILITY_LABELS[name] + ":":30s} {state}')
+    print(f'Upgrade timeout         : {cap.upgrade_timeout:d} s')
+    print(f'Self-test timeout       : {cap.selftest_timeout:d} s')
+    print(f'Rollback timeout        : {cap.rollback_timeout:d} s')
+    print(f'Inaccessibility timeout : {cap.inaccessibility_timeout:d} s')
+    print('Components              : '
+          f"{', '.join(str(c) for c in cap.components)}")
+    for c in cap.components:
+        print(f'Component {c:d}')
+        for prop in ipmi.get_component_properties(c):
+            print(f'    {prop}')
+
+
 def cmd_hpm_check_file(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
     cap = pyipmi.hpm.UpgradeImage(args.file)
 
@@ -2731,6 +2765,10 @@ def build_parser() -> argparse.ArgumentParser:
     group = commands.group('hpm', 'HPM.1 commands')
     group.command('capabilities', cmd_hpm_capabilities,
                   'Request the target upgrade capabilities')
+    group.command('info', cmd_hpm_info,
+                  'Print all upgrade capabilities of the controller: the '
+                  'global capabilities, the timeouts and the properties of '
+                  'each component')
     p = group.command('check', cmd_hpm_check_file,
                       'Check the specified HPM.1 file',
                       needs_connection=False)

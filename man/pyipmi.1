@@ -1,4 +1,4 @@
-.TH PYIPMI "1" "2026\-11\-20" "python\-ipmi" "python\-ipmi manual"
+.TH PYIPMI "1" "2026\-11\-27" "python\-ipmi" "python\-ipmi manual"
 .SH NAME
 pyipmi \- pure python IPMI tool
 .SH SYNOPSIS
@@ -1070,6 +1070,9 @@ POSITIONAL ARGUMENTS \fI\,'pyipmi hpm'\/\fR
 \fBpyipmi hpm\fR \fI\,capabilities\/\fR
 Request the target upgrade capabilities
 .TP
+\fBpyipmi hpm\fR \fI\,info\/\fR
+Print all upgrade capabilities of the controller: the global capabilities, the timeouts and the properties of each component
+.TP
 \fBpyipmi hpm\fR \fI\,check\/\fR
 Check the specified HPM.1 file
 .TP
@@ -1083,6 +1086,11 @@ Write an HPM.1 upgrade image with the firmware of components
 usage: pyipmi hpm capabilities [\-h]
 
 Request the target upgrade capabilities
+
+.SH COMMAND \fI\,'pyipmi hpm info'\/\fR
+usage: pyipmi hpm info [\-h]
+
+Print all upgrade capabilities of the controller: the global capabilities, the timeouts and the properties of each component
 
 .SH COMMAND \fI\,'pyipmi hpm check'\/\fR
 usage: pyipmi hpm check [\-h] file
