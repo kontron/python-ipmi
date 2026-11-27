@@ -97,9 +97,21 @@ class TestComponentProperty:
         prop = ComponentProperty().from_data(PROPERTY_DEFERRED_VERSION,
                                              b'\x00\x00')
         assert str(prop) == 'Deferred version: 0.0'
+        assert prop.available
 
         prop = ComponentPropertyOem(b'\x01\xab')
         assert str(prop) == 'OEM data: 01 ab'
+
+    @pytest.mark.parametrize('selector, name', [
+        (PROPERTY_ROLLBACK_VERSION, 'Rollback version'),
+        (PROPERTY_DEFERRED_VERSION, 'Deferred version'),
+    ])
+    def test_version_none(self, selector, name):
+        # 7Fh.FFh: no backup copy, no firmware pending activation
+        prop = ComponentProperty().from_data(selector,
+                                             b'\x7f\xff\x00\x00\x00\x00')
+        assert not prop.available
+        assert str(prop) == f'{name}: none'
 
 
 def test_upgradeactionrecord_create_from_data():

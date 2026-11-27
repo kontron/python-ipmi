@@ -1062,36 +1062,46 @@ class ComponentPropertyDescriptionString(ComponentProperty):
         return f'Description: {self.description}'
 
 
-class ComponentPropertyRollbackVersion(ComponentProperty):
+class _ComponentPropertyOptionalVersion(ComponentProperty):
+    """Base class of the versions of a firmware copy that may not exist.
+
+    The version 7Fh.FFh stands for no such copy (HPM.1 REQ 3.36 and 3.38).
+
+    Attributes:
+        version (VersionField): The firmware version.
+        available (bool): Whether the copy exists, False for 7Fh.FFh.
+    """
+
+    NAME = ''
+
+    def _from_rsp_data(self, data: Sequence[int]) -> None:
+        self.version = VersionField(data)
+        self.available = not (self.version.major == 0x7f
+                              and self.version.minor == 0xff)
+
+    def __str__(self) -> str:
+        """Return the name and the value of the property."""
+        value = self.version if self.available else 'none'
+        return f'{self.NAME}: {value}'
+
+
+class ComponentPropertyRollbackVersion(_ComponentPropertyOptionalVersion):
     """The version of the backup firmware of a component.
 
-    A rollback restores the backup firmware.
-
-    Attributes:
-        version (VersionField): The firmware version.
+    A rollback restores the backup firmware. ``available`` is False if
+    there is no backup copy.
     """
 
-    def _from_rsp_data(self, data: Sequence[int]) -> None:
-        self.version = VersionField(data)
-
-    def __str__(self) -> str:
-        """Return the name and the value of the property."""
-        return f'Rollback version: {self.version}'
+    NAME = 'Rollback version'
 
 
-class ComponentPropertyDeferredVersion(ComponentProperty):
+class ComponentPropertyDeferredVersion(_ComponentPropertyOptionalVersion):
     """The version of the uploaded firmware that is not activated yet.
 
-    Attributes:
-        version (VersionField): The firmware version.
+    ``available`` is False if no firmware is pending activation.
     """
 
-    def _from_rsp_data(self, data: Sequence[int]) -> None:
-        self.version = VersionField(data)
-
-    def __str__(self) -> str:
-        """Return the name and the value of the property."""
-        return f'Deferred version: {self.version}'
+    NAME = 'Deferred version'
 
 
 class ComponentPropertyOem(ComponentProperty):
