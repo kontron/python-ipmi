@@ -181,6 +181,8 @@ class TestParser:
         ('chassis capabilities', 'cmd_chassis_capabilities'),
         ('chassis buttons', 'cmd_chassis_buttons'),
         ('chassis cycle-interval 10', 'cmd_chassis_cycle_interval'),
+        ('chassis bootdev pxe options=persistent', 'cmd_chassis_bootdev'),
+        ('chassis bootparam get 5', 'cmd_chassis_bootparam_get'),
         ('fru print', 'cmd_fru_print'),
         ('fru read 0 fru.bin', 'cmd_fru_read'),
         ('fru print-file fru.bin', 'cmd_fru_print_file'),
@@ -662,6 +664,92 @@ class TestChassisCommands:
     def test_cycle_interval_invalid(self):
         with pytest.raises(SystemExit):
             build_parser().parse_args(['chassis', 'cycle-interval', '256'])
+
+    @pytest.mark.parametrize('command, data', [
+        # boot flags parameter 5, valid, next boot only, legacy, PXE
+        ('bootdev pxe', b'\x05\x80\x04\x00\x00\x00'),
+        ('bootdev pxe options=persistent', b'\x05\xc0\x04\x00\x00\x00'),
+        ('bootdev disk options=persistent,efiboot',
+         b'\x05\xe0\x08\x00\x00\x00'),
+        ('bootdev none', b'\x05\x80\x00\x00\x00\x00'),
+        ('bootdev floppy', b'\x05\x80\x3c\x00\x00\x00'),
+    ])
+    def test_bootdev(self, capsys, command, data):
+        ipmi = self.run(command, b'\x00')
+        assert ipmi.requests == [('SetSystemBootOptionsReq', data)]
+        device = command.split()[1]
+        assert capsys.readouterr().out == f'Set Boot Device to {device}\n'
+
+    def test_bootdev_keeps_interface_options(self):
+        # the boot options must not overwrite the global -o/--options
+        args = build_parser().parse_args(
+            ['-o', 'port=/dev/ttyUSB0', 'chassis', 'bootdev', 'pxe',
+             'options=persistent'])
+        assert args.options == 'port=/dev/ttyUSB0'
+        assert args.boot_options == ['persistent']
+
+    @pytest.mark.parametrize('options', ['persistent', 'options=',
+                                         'options=forever'])
+    def test_bootdev_invalid_options(self, capsys, options):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(['chassis', 'bootdev', 'pxe',
+                                       options])
+        assert 'invalid boot option' in capsys.readouterr().err
+
+    def test_bootparam_get_boot_flags(self, capsys):
+        ipmi = self.run('bootparam get 5',
+                        b'\x00\x01\x05\xc0\x04\x00\x00\x00')
+        assert ipmi.requests == [('GetSystemBootOptionsReq',
+                                  b'\x05\x00\x00')]
+        assert capsys.readouterr().out == (
+            'Boot parameter 5\n'
+            'Boot parameter data: c0 04 00 00 00\n'
+            ' Boot Flags :\n'
+            '   - Boot Flag Valid\n'
+            '   - Options apply to all future boots\n'
+            '   - BIOS PC Compatible (legacy) boot\n'
+            '   - Boot Device Selector : [0x1] pxe\n')
+
+    @pytest.mark.parametrize('data, flags', [
+        # no boot flags set, e.g. after the BMC cleared them
+        (b'\x00\x00\x00\x00\x00', (
+            '   - Boot Flag Invalid\n'
+            '   - Options apply to only next boot\n'
+            '   - BIOS PC Compatible (legacy) boot\n'
+            '   - Boot Device Selector : [0x0] no override\n')),
+        # valid, next boot only, EFI, CMOS clear, lock keyboard, reserved
+        # device 0xa, screen blank, lock out reset buttons
+        (b'\xa0\xeb\x00\x00\x00', (
+            '   - Boot Flag Valid\n'
+            '   - Options apply to only next boot\n'
+            '   - BIOS EFI boot\n'
+            '   - CMOS Clear\n'
+            '   - Lock Keyboard\n'
+            '   - Boot Device Selector : [0xa] reserved\n'
+            '   - Screen Blank\n'
+            '   - Lock out Reset buttons\n')),
+    ])
+    def test_bootparam_get_boot_flags_decoded(self, capsys, data, flags):
+        self.run('bootparam get 5', b'\x00\x01\x05' + data)
+        assert capsys.readouterr().out == (
+            'Boot parameter 5\n'
+            f"Boot parameter data: {data.hex(' ')}\n"
+            ' Boot Flags :\n' + flags)
+
+    def test_bootparam_get_boot_flags_too_short(self, capsys):
+        self.run('bootparam get 5', b'\x00\x01\x05\x80')
+        assert capsys.readouterr().out == (
+            'Boot parameter 5\n'
+            'Boot parameter data: 80\n'
+            '  Boot flags data too short\n')
+
+    def test_bootparam_get_other(self, capsys):
+        ipmi = self.run('bootparam get 3', b'\x00\x01\x03\x1f')
+        assert ipmi.requests == [('GetSystemBootOptionsReq',
+                                  b'\x03\x00\x00')]
+        assert capsys.readouterr().out == (
+            'Boot parameter 3\n'
+            'Boot parameter data: 1f\n')
 
 
 class TestCreateIpmiConnection:

@@ -1,4 +1,4 @@
-.TH PYIPMI "1" "2026\-11\-27" "python\-ipmi" "python\-ipmi manual"
+.TH PYIPMI "1" "2026\-12\-01" "python\-ipmi" "python\-ipmi manual"
 .SH NAME
 pyipmi \- pure python IPMI tool
 .SH SYNOPSIS
@@ -197,6 +197,12 @@ Print, enable or disable the front panel buttons
 .TP
 \fBpyipmi chassis\fR \fI\,cycle\-interval\/\fR
 Set the time the power stays off in a power cycle
+.TP
+\fBpyipmi chassis\fR \fI\,bootdev\/\fR
+Set the boot device of the next or all future boots
+.TP
+\fBpyipmi chassis\fR \fI\,bootparam\/\fR
+Get a system boot option parameter
 
 .SH COMMAND \fI\,'pyipmi chassis status'\/\fR
 usage: pyipmi chassis status [\-h]
@@ -270,6 +276,32 @@ Set the time the power stays off in a power cycle
 .TP
 \fB<seconds>\fR
 0 \- 255
+
+.SH COMMAND \fI\,'pyipmi chassis bootdev'\/\fR
+usage: pyipmi chassis bootdev [\-h]
+                              {none,pxe,disk,safe,diag,cdrom,bios,floppy}
+                              [options=<option>[,<option>...]]
+
+Set the boot device of the next or all future boots
+
+.TP
+\fB{none,pxe,disk,safe,diag,cdrom,bios,floppy}\fR
+
+.TP
+\fBoptions=<option>[,<option>...]\fR
+persistent applies the device to all future boots, efiboot requests an EFI boot (default: the next boot only, legacy boot)
+
+.SH COMMAND \fI\,'pyipmi chassis bootparam'\/\fR
+usage: pyipmi chassis bootparam [\-h] {get} <parameter>
+
+Get a system boot option parameter
+
+.TP
+\fB{get}\fR
+
+.TP
+\fB<parameter>\fR
+the parameter number, e.g. 5 for the boot flags
 
 .SH COMMAND \fI\,'pyipmi fru'\/\fR
 usage: pyipmi fru [\-h] <command> ...
