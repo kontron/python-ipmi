@@ -102,6 +102,21 @@ class TestComponentProperty:
         prop = ComponentPropertyOem(b'\x01\xab')
         assert str(prop) == 'OEM data: 01 ab'
 
+    @pytest.mark.parametrize('selector, data, string', [
+        (PROPERTY_CURRENT_VERSION, b'\x04\x50\x01\x03\x00\x00',
+         'Current version: 4.50 (aux [01 03 00 00])'),
+        (PROPERTY_ROLLBACK_VERSION, b'\x04\x49\x0b\x0a\x0d\x00',
+         'Rollback version: 4.49 (aux [0b 0a 0d 00])'),
+        (PROPERTY_DEFERRED_VERSION, b'\x04\x51\x00\x00\x00\x01',
+         'Deferred version: 4.51 (aux [00 00 00 01])'),
+        # no firmware copy: the auxiliary revision is meaningless
+        (PROPERTY_ROLLBACK_VERSION, b'\x7f\xff\x00\x00\x00\x00',
+         'Rollback version: none'),
+    ])
+    def test_str_auxiliary(self, selector, data, string):
+        prop = ComponentProperty().from_data(selector, data)
+        assert str(prop) == string
+
     @pytest.mark.parametrize('selector, name', [
         (PROPERTY_ROLLBACK_VERSION, 'Rollback version'),
         (PROPERTY_DEFERRED_VERSION, 'Deferred version'),

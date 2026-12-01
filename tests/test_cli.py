@@ -1247,7 +1247,8 @@ class TestHpmInfo:
                 b'\x00\x00\x00\x16\x01\x00\x0c\x03\x02',
             'GetComponentProperties': [
                 b'\x00\x00\x15',                 # general properties
-                b'\x00\x00\x01\x05',             # current version
+                # current version with auxiliary revision
+                b'\x00\x00\x01\x05\x01\x03\x00\x00',
                 b'\x00\x00IPMC\x00',              # description
                 b'\x00\x00\x01\x04',             # rollback version
                 b'\x83',                         # deferred: invalid selector
@@ -1277,7 +1278,7 @@ class TestHpmInfo:
             'Component 1\n'
             '    General: rollback_is_supported, preparation, '
             'deferred_activation\n'
-            '    Current version: 1.5\n'
+            '    Current version: 1.5 (aux [01 03 00 00])\n'
             '    Description: IPMC\n'
             '    Rollback version: 1.4\n')
 

@@ -1029,6 +1029,17 @@ class ComponentPropertyGeneral(ComponentProperty):
         return f"General: {', '.join(self.general)}"
 
 
+def _version_with_auxiliary(version: VersionField) -> str:
+    """Return the version followed by its auxiliary revision, if it has one.
+
+    E.g. ``'4.50 (aux [01 03 00 00])'``, or ``'4.50'`` for a version field
+    without auxiliary revision.
+    """
+    if getattr(version, 'auxiliary', None) is None:
+        return str(version)
+    return f'{version} (aux {_auxiliary_to_string(version)})'
+
+
 class ComponentPropertyCurrentVersion(ComponentProperty):
     """The version of the active firmware of a component.
 
@@ -1041,7 +1052,7 @@ class ComponentPropertyCurrentVersion(ComponentProperty):
 
     def __str__(self) -> str:
         """Return the name and the value of the property."""
-        return f'Current version: {self.version}'
+        return f'Current version: {_version_with_auxiliary(self.version)}'
 
 
 class ComponentPropertyDescriptionString(ComponentProperty):
@@ -1081,7 +1092,8 @@ class _ComponentPropertyOptionalVersion(ComponentProperty):
 
     def __str__(self) -> str:
         """Return the name and the value of the property."""
-        value = self.version if self.available else 'none'
+        value = (_version_with_auxiliary(self.version) if self.available
+                 else 'none')
         return f'{self.NAME}: {value}'
 
 
