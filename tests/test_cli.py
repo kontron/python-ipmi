@@ -397,6 +397,7 @@ class TestParser:
         assert 'HPM Upgrade Image header' in out
         assert 'Upload Firmware Image' in out
         assert 'Manufacturer:     15000 = Kontron' in out
+        assert 'Aux. Revision:    [01 03 00 00]' in out
 
     def test_hpm_create_needs_no_connection(self):
         args = self.parse('hpm create out.hpm --firmware 1=fw.bin '

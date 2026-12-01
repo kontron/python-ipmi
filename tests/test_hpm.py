@@ -180,6 +180,7 @@ def test_upgradeactionrecord_upload_str():
         'Action Record Type: 0x2 (Upload Firmware Image) ',
         ' Components: 0x02',
         ' Firmware Version: 1.2',
+        ' Aux. Revision:    [00 00 00 00]',
         ' Description:      firmware',
         ' Firmware Length:  3'])
 
@@ -681,8 +682,17 @@ def test_upgrade_image_header_str():
     assert 'Device ID:        4' in s
     assert 'Manufacturer:     15000 = Kontron\n' in s
     assert image.header.manufacturer_name == 'Kontron'
+    assert ' firmware Revision:0.0\n Aux. Revision:    [0b 0a 0d 00]\n' in s
     assert str(image.actions[1]).startswith(
         'Action Record Type: 0x2 (Upload Firmware Image)')
+    assert ' Firmware Version: 4.50\n Aux. Revision:    [01 03 00 00]\n' \
+        in str(image.actions[1])
+
+
+def test_auxiliary_revision_without_aux_bytes():
+    header = UpgradeImage(HPM_FILE).header
+    header.firmware_revision = VersionField.create(1, 2)
+    assert ' Aux. Revision:    none\n' in str(header)
 
 
 def test_upgrade_image_header_unknown_manufacturer():

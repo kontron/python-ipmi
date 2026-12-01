@@ -1398,6 +1398,8 @@ class UpgradeImageHeaderRecord:
         string.append(" Earliest comp.:   "
                       f"{self.earliest_compatible_revision}")
         string.append(f" firmware Revision:{self.firmware_revision}")
+        string.append(" Aux. Revision:    "
+                      f"{_auxiliary_to_string(self.firmware_revision)}")
         string.append(f" OEM data len:     {self.oem_data_length}")
         return "\n".join(string)
 
@@ -1632,6 +1634,8 @@ class UpgradeActionRecordUploadForUpgrade(UpgradeActionRecord):
         """Return the action record fields as multi-line string."""
         string = [UpgradeActionRecord.__str__(self)]
         string.append(f" Firmware Version: {self.firmware_version}")
+        string.append(" Aux. Revision:    "
+                      f"{_auxiliary_to_string(self.firmware_version)}")
         string.append(f" Description:      {self.firmware_description_string}")
         string.append(f" Firmware Length:  {self.firmware_length}")
         return "\n".join(string)
@@ -1659,6 +1663,18 @@ class ImageChecksumRecord:
 
 
 HPM_IMAGE_CHECKSUM_SIZE = 16
+
+
+def _auxiliary_to_string(version: VersionField | None) -> str:
+    """Return the auxiliary revision of a version field in hex.
+
+    The bytes are in brackets, e.g. ``'[01 02 03 04]'``, ``'none'`` if the
+    field has no auxiliary revision.
+    """
+    auxiliary = getattr(version, 'auxiliary', None)
+    if auxiliary is None:
+        return 'none'
+    return f"[{bytes(auxiliary).hex(' ')}]"
 
 
 def _zero_checksum(data: bytes) -> int:
