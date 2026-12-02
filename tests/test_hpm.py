@@ -658,11 +658,15 @@ def test_abort_firmware_upgrade():
 
 
 @pytest.mark.parametrize('result1, result2, failures', [
-    (0x55, 0x00, {}),
-    (0x57, 0xf5, {'fail_sdrr_empty': 0, 'fail_bmc_fru_interanl_area': 1,
-                  'fail_bootblock': 0, 'fail_mc': 1}),
-    (0x56, 0xf0, {'fail_sel': 1, 'fail_sdrr': 1, 'fail_bmc_fru': 1,
-                  'fail_ipmb': 1}),
+    (0x55, 0x00, {'fail_sel': 0, 'fail_sdrr': 0, 'fail_bmc_fru': 0,
+                  'fail_ipmb': 0}),
+    (0x57, 0xa5, {'fail_sel': 1, 'fail_sdrr': 0, 'fail_bmc_fru': 1,
+                  'fail_ipmb': 0, 'fail_sdrr_empty': 0,
+                  'fail_bmc_fru_interanl_area': 1, 'fail_bootblock': 0,
+                  'fail_mc': 1}),
+    # the bits 7 to 4 are only meaningful for 0x57
+    (0x56, 0xf0, {'fail_sel': 0, 'fail_sdrr': 0, 'fail_bmc_fru': 0,
+                  'fail_ipmb': 0}),
 ])
 def test_query_selftest_results(result1, result2, failures):
     ipmi = create_ipmi(bytes([0, 0, result1, result2]))
@@ -670,8 +674,6 @@ def test_query_selftest_results(result1, result2, failures):
     assert result.status == result1
     for (name, value) in failures.items():
         assert getattr(result, name) == value
-    if result1 == 0x57:
-        assert not hasattr(result, 'fail_sel')
 
 
 def test_query_rollback_status():

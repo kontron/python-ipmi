@@ -1123,9 +1123,10 @@ class ComponentPropertyOem(ComponentProperty):
 class SelfTestResult(State):
     """The result of the self test after a firmware activation.
 
-    The failure flags are 1 if the failure is reported, the first four
-    flags are only set if the status is not
-    ``CORRUPTED_OR_INACCESSIBLE_DATA_OR_DEVICES``.
+    The failure flags are 1 if the failure is reported. The first four
+    flags are only meaningful if the status is
+    ``CORRUPTED_OR_INACCESSIBLE_DATA_OR_DEVICES``, for any other status
+    they are 0.
 
     Attributes:
         status (int): The self test result, 0x55 if no error was found,
@@ -1149,11 +1150,16 @@ class SelfTestResult(State):
 
         result2 = rsp.selftest_result_2
 
-        if self.status != self.CORRUPTED_OR_INACCESSIBLE_DATA_OR_DEVICES:
+        if self.status == self.CORRUPTED_OR_INACCESSIBLE_DATA_OR_DEVICES:
             self.fail_sel = (result2 & 0x80) >> 7
             self.fail_sdrr = (result2 & 0x40) >> 6
             self.fail_bmc_fru = (result2 & 0x20) >> 5
             self.fail_ipmb = (result2 & 0x10) >> 4
+        else:
+            self.fail_sel = 0
+            self.fail_sdrr = 0
+            self.fail_bmc_fru = 0
+            self.fail_ipmb = 0
         self.fail_sdrr_empty = (result2 & 0x08) >> 3
         self.fail_bmc_fru_interanl_area = (result2 & 0x04) >> 2
         self.fail_bootblock = (result2 & 0x02) >> 1
