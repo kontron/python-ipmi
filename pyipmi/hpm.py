@@ -275,8 +275,9 @@ class Hpm(IpmiMixin):
             interval: The interval in seconds of the status polls.
 
         Raises:
-            HpmError: The controller rejected the action, or an upload
-                action selects more than one component.
+            HpmError: The controller rejected the action or it did not
+                complete within the timeout, or an upload action selects
+                more than one component.
         """
         try:
             self.initiate_upgrade_action(components_mask, action)
@@ -415,7 +416,8 @@ class Hpm(IpmiMixin):
             interval: The interval in seconds of the status polls.
 
         Raises:
-            HpmError: The controller rejected the command.
+            HpmError: The controller rejected the command or it did not
+                complete within the timeout.
         """
         try:
             rsp = self.finish_firmware_upload(component, length)
@@ -442,8 +444,7 @@ class Hpm(IpmiMixin):
         """Wait until a long duration command is completed.
 
         The upgrade status is polled until the last completion code is not
-        0x80 anymore. A controller that does not answer is polled again. The
-        method also returns after the timeout if the command is not completed.
+        0x80 anymore. A controller that does not answer is polled again.
 
         Args:
             expected_cmd: The ID of the command that is waited for.
@@ -452,7 +453,8 @@ class Hpm(IpmiMixin):
 
         Raises:
             HpmError: The command completed with an error, e.g. a compare
-                of a component that does not match.
+                of a component that does not match, or it did not complete
+                within the timeout.
         """
         start_time = time.time()
         while time.time() < start_time + timeout:
@@ -474,6 +476,8 @@ class Hpm(IpmiMixin):
             except (IpmiTimeoutError, RetryError, OSError):
                 # no answer, e.g. the controller restarts
                 time.sleep(interval)
+        raise HpmError(f'command 0x{expected_cmd:02x} not completed within '
+                       f'{timeout} s')
 
     def activate_firmware(self, rollback_override: int | None = None) -> None:
         """Activate the uploaded firmware.
@@ -507,7 +511,8 @@ class Hpm(IpmiMixin):
             interval: The interval in seconds of the status polls.
 
         Raises:
-            HpmError: The controller rejected the activation.
+            HpmError: The controller rejected the activation or it did not
+                complete within the timeout.
         """
         try:
             self.activate_firmware(rollback_override)
@@ -565,7 +570,8 @@ class Hpm(IpmiMixin):
             interval: The interval in seconds of the status polls.
 
         Raises:
-            HpmError: The controller rejected the rollback.
+            HpmError: The controller rejected the rollback or it did not
+                complete within the timeout.
         """
         try:
             self.initiate_manual_rollback()
@@ -687,7 +693,8 @@ class Hpm(IpmiMixin):
 
         With ``compare`` the firmware image is uploaded for comparison with
         the active copy of the component, the backup and prepare actions
-        are skipped.
+        are skipped. The long duration commands are waited for up to the
+        upgrade timeout of the controller.
 
         Args:
             image: The upgrade image.
@@ -695,8 +702,13 @@ class Hpm(IpmiMixin):
             compare: Compare the firmware instead of upgrading it.
 
         Raises:
-            HpmError: The controller rejected an action.
+            HpmError: The controller rejected an action or did not complete
+                it within its upgrade timeout.
         """
+        timeout = self.get_target_upgrade_capabilities().upgrade_timeout
+        if timeout == 0:
+            # no timeout reported, keep the default of the *_and_wait methods
+            timeout = 2
         for action in image.actions:
             if action.components is None \
                     or action.components & (1 << component) == 0:
@@ -713,12 +725,14 @@ class Hpm(IpmiMixin):
             else:
                 upgrade_action = ACTION_PREPARE_COMPONENT
             self.initiate_upgrade_action_and_wait(1 << component,
-                                                  upgrade_action)
+                                                  upgrade_action,
+                                                  timeout=timeout)
             if isinstance(action, UpgradeActionRecordUploadForUpgrade):
                 assert action.firmware_image_data is not None
                 assert action.firmware_length is not None
                 self.upload_binary(action.firmware_image_data)
-                self.finish_upload_and_wait(component, action.firmware_length)
+                self.finish_upload_and_wait(component, action.firmware_length,
+                                            timeout=timeout)
 
     def _activation_state_do_self_testing(self) -> None:
         pass

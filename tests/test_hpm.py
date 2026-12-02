@@ -220,7 +220,12 @@ def test_upgrade_image_md5_mismatch(tmp_path):
         UpgradeImage(filename)
 
 
+# HPM.1 version 0x55, components 0 and 1
+TARGET_CAPS_RSP = b'\x00\x00\x55\x00\x05\x0a\x0b\x0c\x03'
+
+
 UPGRADE_STAGE_RSP = {
+    'GetTargetUpgradeCapabilities': TARGET_CAPS_RSP,
     'InitiateUpgradeAction': b'\x00\x00',
     'UploadFirmwareBlock': b'\x00\x00',
     'FinishFirmwareUpload': b'\x00\x00',
@@ -241,6 +246,31 @@ def test_upgrade_stage_actions(tmp_path):
         ACTION_BACKUP_COMPONENT, ACTION_PREPARE_COMPONENT,
         ACTION_UPLOAD_FOR_UPGRADE]
     assert ipmi.requests[-1][0] == 'FinishFirmwareUploadReq'
+
+
+def _wait_timeouts(ipmi, method):
+    return [call.kwargs.get('timeout')
+            for call in getattr(ipmi, method).call_args_list]
+
+
+@pytest.mark.parametrize('caps_rsp, timeout', [
+    # the upgrade timeout of the controller, 5 * 5 s
+    (TARGET_CAPS_RSP, 25),
+    # no upgrade timeout reported: the default of the *_and_wait methods
+    (TARGET_CAPS_RSP[:4] + b'\x00' + TARGET_CAPS_RSP[5:], 2),
+])
+def test_upgrade_stage_waits_with_the_upgrade_timeout(tmp_path, caps_rsp,
+                                                      timeout):
+    image = UpgradeImage(_image_with_actions(tmp_path, [
+        b'\x01\x02\xfd', _upload_record(bytes(30))]))
+    ipmi = create_ipmi(dict(UPGRADE_STAGE_RSP,
+                            GetTargetUpgradeCapabilities=caps_rsp))
+    with mock.patch.object(ipmi, 'initiate_upgrade_action_and_wait'), \
+            mock.patch.object(ipmi, 'finish_upload_and_wait'):
+        ipmi.upgrade_stage(image, 1)
+        assert _wait_timeouts(ipmi, 'initiate_upgrade_action_and_wait') \
+            == [timeout, timeout]
+        assert _wait_timeouts(ipmi, 'finish_upload_and_wait') == [timeout]
 
 
 def test_upgrade_stage_compare(tmp_path):
@@ -309,8 +339,6 @@ def fake_time(monkeypatch):
 HPM_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                         'hpm_bin/firmware.hpm')
 
-# HPM.1 version 0x55, components 0 and 1
-TARGET_CAPS_RSP = b'\x00\x00\x55\x00\x05\x0a\x0b\x0c\x03'
 # device ID 4, manufacturer 15000, product 1701 as in firmware.hpm
 DEVICE_ID_RSP = b'\x00\x04\x00\x01\x00\x02\x00\x98\x3a\x00\xa5\x06'
 
@@ -477,14 +505,27 @@ def test_initiate_manual_rollback_and_wait_timeout(fake_time, kwargs, sleeps):
     # the rollback stays in progress
     ipmi = create_ipmi({'InitiateManualRollback': b'\x80',
                         'GetUpgradeStatus': b'\x00\x00\x33\x80'})
-    ipmi.initiate_manual_rollback_and_wait(**kwargs)
+    with pytest.raises(HpmError, match='not completed'):
+        ipmi.initiate_manual_rollback_and_wait(**kwargs)
     assert fake_time.sleeps == sleeps
 
 
 def test_wait_for_long_duration_command_timeout(fake_time):
+    # the command stays in progress
     ipmi = create_ipmi(b'\x00\x00\x31\x80')
-    ipmi.wait_for_long_duration_command(0x31, timeout=1, interval=0.25)
+    with pytest.raises(HpmError,
+                       match=r'command 0x31 not completed within 1 s'):
+        ipmi.wait_for_long_duration_command(0x31, timeout=1, interval=0.25)
     assert fake_time.sleeps == [0.25] * 4
+
+
+def test_wait_for_long_duration_command_not_reachable_until_timeout(
+        fake_time):
+    # e.g. the controller does not come back after a reset
+    ipmi = create_ipmi(b'\x00\x00\x31\x00')
+    ipmi.interface.send_and_receive.side_effect = IpmiTimeoutError()
+    with pytest.raises(HpmError, match='not completed'):
+        ipmi.wait_for_long_duration_command(0x31, timeout=1, interval=0.5)
 
 
 def test_wait_for_long_duration_command_error(fake_time):
@@ -772,11 +813,12 @@ def test_install_component_from_file(fake_time):
     names = [name for (name, _) in ipmi.requests]
     image = UpgradeImage(HPM_FILE)
     blocks = -(-image.actions[1].firmware_length // 23)
-    assert names[:6] == [
+    assert names[:7] == [
         'AbortFirmwareUpgradeReq', 'GetDeviceIdReq',
         'GetTargetUpgradeCapabilitiesReq',
-        'InitiateUpgradeActionReq',        # prepare
-        'InitiateUpgradeActionReq',        # upload for upgrade
+        'GetTargetUpgradeCapabilitiesReq',  # upgrade timeout
+        'InitiateUpgradeActionReq',         # prepare
+        'InitiateUpgradeActionReq',         # upload for upgrade
         'UploadFirmwareBlockReq']
     assert names.count('UploadFirmwareBlockReq') == blocks
     assert 'FinishFirmwareUploadReq' in names
