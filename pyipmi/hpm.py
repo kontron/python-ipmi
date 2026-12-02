@@ -761,10 +761,10 @@ class Hpm(IpmiMixin):
         Raises:
             HpmError: The controller rejected the activation.
         """
-        self.activate_firmware_and_wait(
-            timeout=image.header.inaccessibility_timeout, interval=1)
-        self.wait_until_new_firmware_comes_up(
-            image.header.inaccessibility_timeout, 1)
+        # the image header gives the timeout in 5 second units
+        timeout = image.header.inaccessibility_timeout * TARGET_TIMEOUT_UNIT
+        self.activate_firmware_and_wait(timeout=timeout, interval=1)
+        self.wait_until_new_firmware_comes_up(timeout, 1)
         self._activation_state_do_self_testing()
 
     @staticmethod

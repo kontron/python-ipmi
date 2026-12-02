@@ -790,7 +790,8 @@ def test_activation_stage_waits_with_the_image_timeout():
     with mock.patch.object(ipmi, 'activate_firmware_and_wait') as activate, \
             mock.patch.object(ipmi, 'wait_until_new_firmware_comes_up') as wait:
         ipmi.activation_stage(image, 1)
-    timeout = image.header.inaccessibility_timeout
+    # the header gives the timeout in 5 second units
+    timeout = image.header.inaccessibility_timeout * 5
     activate.assert_called_once_with(timeout=timeout, interval=1)
     wait.assert_called_once_with(timeout, 1)
 
