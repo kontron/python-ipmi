@@ -10,6 +10,15 @@ from .errors import DecodingError
 from .utils import py3_array_tobytes
 
 
+def auxiliary_to_string(auxiliary: Sequence[int]) -> str:
+    """Return an auxiliary revision in hex, e.g. ``'[01 03 00 00]'``.
+
+    Used for the auxiliary bytes of the HPM.1 version fields and the
+    auxiliary firmware revision of Get Device ID.
+    """
+    return f"[{bytes(auxiliary).hex(' ')}]"
+
+
 class VersionField:
     """This class represent the Version fields defines by IPMI.
 
@@ -22,6 +31,8 @@ class VersionField:
     def __init__(self, data: str | Sequence[int] | None = None) -> None:
         self.major: int | None = None
         self.minor: int | None = None
+        #: The auxiliary revision (4 bytes), None if the field has none.
+        self.auxiliary: array.array | None = None
         if data:
             self._from_data(data)
 
@@ -79,9 +90,8 @@ class VersionField:
         if minor != 0xff:
             minor = (minor // 10) << 4 | minor % 10
         data = bytes((self.major, minor))
-        auxiliary = getattr(self, 'auxiliary', None)
-        if auxiliary is not None:
-            data += bytes(auxiliary)
+        if self.auxiliary is not None:
+            data += bytes(self.auxiliary)
         return data
 
     def __str__(self) -> str:
@@ -99,8 +109,17 @@ class VersionField:
         else:
             raise DecodingError(f'invalid BCD minor version 0x{data[1]:02x}')
 
-    def version_to_string(self) -> str:
-        return ''.join(f"{self.major}.{self.minor}")
+    def version_to_string(self, auxiliary: bool = False) -> str:
+        """Return the version as string, e.g. ``'4.50'``.
+
+        Args:
+            auxiliary: Append the auxiliary revision if the field has one,
+                e.g. ``'4.50 (aux [01 03 00 00])'``.
+        """
+        version = f"{self.major}.{self.minor}"
+        if auxiliary and self.auxiliary is not None:
+            version += f' (aux {auxiliary_to_string(self.auxiliary)})'
+        return version
 
 
 def _unpack6bitascii(data: Sequence[int]) -> str:
