@@ -2700,7 +2700,8 @@ def build_parser() -> argparse.ArgumentParser:
                         'removable media')
     p.add_argument('boot_options', type=bootdev_options, nargs='?',
                    metavar='options=<option>[,<option>...]',
-                   help='persistent applies the device to all future boots, '
+                   help='persistent applies the device to all future boots '
+                        '(needs the ADMINISTRATOR privilege level, see -L), '
                         'efiboot requests an EFI boot (default: the next '
                         'boot only, legacy boot)')
     p = group.command('bootparam', cmd_chassis_bootparam_get,

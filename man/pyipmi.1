@@ -290,7 +290,7 @@ none: no override, pxe: network boot, disk: default hard drive, safe: default ha
 
 .TP
 \fBoptions=<option>[,<option>...]\fR
-persistent applies the device to all future boots, efiboot requests an EFI boot (default: the next boot only, legacy boot)
+persistent applies the device to all future boots (needs the ADMINISTRATOR privilege level, see \-L), efiboot requests an EFI boot (default: the next boot only, legacy boot)
 
 .SH COMMAND \fI\,'pyipmi chassis bootparam'\/\fR
 usage: pyipmi chassis bootparam [\-h] {get} <parameter>

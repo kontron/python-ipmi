@@ -227,7 +227,9 @@ def boot_options_to_data(boot_device: BootDevice, boot_mode: str,
         boot_device: The boot device.
         boot_mode: ``'legacy'`` or ``'efi'``.
         boot_persistency: True if the boot options apply to all future
-            boots, False if they apply to the next boot only.
+            boots, False if they apply to the next boot only. Setting
+            persistent boot options over a session needs the
+            ADMINISTRATOR privilege level.
 
     Returns:
         The parameter data of
@@ -631,12 +633,16 @@ class Chassis(IpmiMixin):
             boot_device: The boot device.
             boot_mode: ``'legacy'`` or ``'efi'``.
             boot_persistency: True if the boot options apply to all future
-                boots, False if they apply to the next boot only.
+                boots, False if they apply to the next boot only. Over a
+                session, persistent boot options need the ADMINISTRATOR
+                privilege level, the next boot only needs OPERATOR.
 
         Raises:
             TypeError: ``boot_persistency`` is not a bool.
             ValueError: The boot mode or the boot device is unknown.
-            CompletionCodeError: The BMC rejected the boot flags.
+            CompletionCodeError: The BMC rejected the boot flags, e.g. with
+                0xd4 (insufficient privilege level) for persistent boot
+                options in a session below ADMINISTRATOR.
         """
         data = boot_options_to_data(boot_device, boot_mode, boot_persistency)
         in_progress = self._try_set_system_boot_options(
