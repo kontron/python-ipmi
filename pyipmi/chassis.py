@@ -41,6 +41,7 @@ from array import array
 from enum import Enum
 
 
+from .errors import CompletionCodeError
 from .msgs import create_request_by_name, Message
 from .utils import check_rsp_completion_code, ByteBuffer
 from .state import State
@@ -59,6 +60,16 @@ BOOT_PARAMETER_BOOT_INFO_ACKNOWLEDGE = 4
 BOOT_PARAMETER_BOOT_FLAGS = 5
 BOOT_PARAMETER_BOOT_INITIATOR_INFO = 6
 BOOT_PARAMETER_BOOT_INITIATOR_MAILBOX = 7
+
+# the values of the set in progress parameter (BOOT_PARAMETER_SET_IN_PROGRESS)
+BOOT_SET_COMPLETE = 0
+BOOT_SET_IN_PROGRESS = 1
+BOOT_COMMIT_WRITE = 2
+
+# the boot info acknowledge parameter (BOOT_PARAMETER_BOOT_INFO_ACKNOWLEDGE)
+# that clears the acknowledge bit of the BIOS/POST: the write mask and the
+# acknowledge data, both with bit 0, the BIOS/POST bit
+BOOT_INFO_CLEAR_BIOS_ACKNOWLEDGE = (0x01, 0x01)
 
 # the power restore policies after AC/mains power returns
 POWER_RESTORE_POLICY_ALWAYS_OFF = 0
@@ -555,9 +566,37 @@ class Chassis(IpmiMixin):
         rsp = self.get_system_boot_options(BOOT_PARAMETER_BOOT_FLAGS)
         return data_to_boot_device(rsp)
 
+    def _try_set_system_boot_options(self, parameter_selector: int,
+                                     data: ByteBuffer) -> bool:
+        """Set a boot option parameter, ignore a completion code error.
+
+        Returns:
+            True if the BMC accepted the parameter.
+        """
+        try:
+            self.set_system_boot_options(parameter_selector, data)
+        except CompletionCodeError:
+            return False
+        return True
+
     def set_boot_options(self, boot_device: BootDevice, boot_mode: str,
                          boot_persistency: bool) -> None:
         """Set the boot flags: the boot device, mode and persistency.
+
+        The boot flags are written in the sequence of ipmitool:
+
+        1. The set in progress parameter is set to set in progress.
+        2. The BIOS/POST bit of the boot info acknowledge is cleared, else a
+           BIOS that acknowledged the boot info before ignores the new boot
+           flags.
+        3. The boot flags are written, marked valid.
+        4. The set in progress parameter is set to commit write if the boot
+           flags were written,
+        5. and to set complete, also if writing the boot flags failed.
+
+        A completion code error of the steps 1, 2 and 4 is ignored. If the
+        BMC rejects the set in progress of step 1, the steps 4 and 5 are
+        skipped.
 
         Args:
             boot_device: The boot device.
@@ -568,9 +607,25 @@ class Chassis(IpmiMixin):
         Raises:
             TypeError: ``boot_persistency`` is not a bool.
             ValueError: The boot mode or the boot device is unknown.
+            CompletionCodeError: The BMC rejected the boot flags.
         """
         data = boot_options_to_data(boot_device, boot_mode, boot_persistency)
-        self.set_system_boot_options(BOOT_PARAMETER_BOOT_FLAGS, data)
+        in_progress = self._try_set_system_boot_options(
+            BOOT_PARAMETER_SET_IN_PROGRESS, ByteBuffer([BOOT_SET_IN_PROGRESS]))
+        try:
+            self._try_set_system_boot_options(
+                BOOT_PARAMETER_BOOT_INFO_ACKNOWLEDGE,
+                ByteBuffer(BOOT_INFO_CLEAR_BIOS_ACKNOWLEDGE))
+            self.set_system_boot_options(BOOT_PARAMETER_BOOT_FLAGS, data)
+            if in_progress:
+                self._try_set_system_boot_options(
+                    BOOT_PARAMETER_SET_IN_PROGRESS,
+                    ByteBuffer([BOOT_COMMIT_WRITE]))
+        finally:
+            if in_progress:
+                self._try_set_system_boot_options(
+                    BOOT_PARAMETER_SET_IN_PROGRESS,
+                    ByteBuffer([BOOT_SET_COMPLETE]))
 
 
 class ChassisStatus(State):
