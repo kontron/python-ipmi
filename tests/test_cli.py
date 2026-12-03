@@ -1226,7 +1226,7 @@ class TestScan:
     def test_found(self, capsys):
         self.run('', [(0x82, self.device_id()), (0x84, None), (0x86, 0xc1)])
         assert capsys.readouterr().out == (
-            '0x82: Device ID 0x04, FW 1.2, IPMI 2.0, Kontron, '
+            '0x82: Device ID 0x04, FW 1.02, IPMI 2.0, Kontron, '
             'Product ID 0x06a5\n'
             '0x84: not reachable\n'
             '0x86: answers with completion code 0xc1\n'
@@ -1240,7 +1240,7 @@ class TestScan:
         args.func(ipmi, args)
         assert json.loads(capsys.readouterr().out) == [
             {'address': 0x82, 'reachable': True, 'device_id': 4,
-             'firmware_revision': '1.2', 'ipmi_version': '2.0',
+             'firmware_revision': '1.02', 'ipmi_version': '2.0',
              'manufacturer_id': 15000, 'product_id': 0x6a5},
             {'address': 0x84, 'reachable': False},
             {'address': 0x86, 'reachable': True, 'completion_code': 0xc1}]
@@ -1310,9 +1310,9 @@ class TestHpmInfo:
             'Component 1\n'
             '    General: rollback_is_supported, preparation, '
             'deferred_activation\n'
-            '    Current version: 1.5 (aux [01 03 00 00])\n'
+            '    Current version: 1.05 (aux [01 03 00 00])\n'
             '    Description: IPMC\n'
-            '    Rollback version: 1.4\n')
+            '    Rollback version: 1.04\n')
 
 
 class TestBmcEventReceiver:

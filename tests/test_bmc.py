@@ -79,7 +79,7 @@ def test_deviceid_str_and_functions():
     assert dev.supports_function('chassis')
     assert not dev.supports_function('bridge')
     assert str(dev) == (
-        'Device ID: 32 revision: 1 available: 0 fw version: 4.0 ipmi: 2.0 '
+        'Device ID: 32 revision: 1 available: 0 fw version: 4.00 ipmi: 2.0 '
         'manufacturer: 10876 product: 2409 functions: sensor,'
         'sdr_repository,sel,fru_inventory,ipmb_event_receiver,'
         'ipmb_event_generator,chassis')

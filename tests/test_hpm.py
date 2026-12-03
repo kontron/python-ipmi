@@ -92,11 +92,11 @@ class TestComponentProperty:
 
         prop = ComponentProperty().from_data(PROPERTY_ROLLBACK_VERSION,
                                              b'\x01\x02')
-        assert str(prop) == 'Rollback version: 1.2'
+        assert str(prop) == 'Rollback version: 1.02'
 
         prop = ComponentProperty().from_data(PROPERTY_DEFERRED_VERSION,
                                              b'\x00\x00')
-        assert str(prop) == 'Deferred version: 0.0'
+        assert str(prop) == 'Deferred version: 0.00'
         assert prop.available
 
         prop = ComponentPropertyOem(b'\x01\xab')
@@ -152,7 +152,7 @@ def test_upgradeactionrecord_create_from_data():
     record = UpgradeActionRecord.create_from_data(
         _upload_record(b'\x11\x22\x33'))
     assert type(record) is UpgradeActionRecordUploadForUpgrade
-    assert record.firmware_version.version_to_string() == '1.2'
+    assert record.firmware_version.version_to_string() == '1.02'
     assert record.firmware_description_string == 'firmware'
     assert record.firmware_length == 3
     assert record.firmware_image_data == b'\x11\x22\x33'
@@ -194,7 +194,7 @@ def test_upgradeactionrecord_upload_str():
     assert str(record) == '\n'.join([
         'Action Record Type: 0x2 (Upload Firmware Image) ',
         ' Components: 0x02',
-        ' Firmware Version: 1.2 (aux [00 00 00 00])',
+        ' Firmware Version: 1.02 (aux [00 00 00 00])',
         ' Description:      firmware',
         ' Firmware Length:  3'])
 
@@ -696,7 +696,7 @@ def test_upgrade_image_header_str():
     assert 'Device ID:        4' in s
     assert 'Manufacturer:     15000 = Kontron\n' in s
     assert image.header.manufacturer_name == 'Kontron'
-    assert ' firmware Revision:0.0 (aux [0b 0a 0d 00])\n' in s
+    assert ' firmware Revision:0.00 (aux [0b 0a 0d 00])\n' in s
     assert str(image.actions[1]).startswith(
         'Action Record Type: 0x2 (Upload Firmware Image)')
     assert ' Firmware Version: 4.50 (aux [01 03 00 00])\n' \
@@ -880,7 +880,7 @@ def test_upgrade_image_create(tmp_path):
     assert header.capabilities == 0x05
     assert (header.selftest_timeout, header.rollback_timeout,
             header.inaccessibility_timeout) == (12, 6, 3)
-    assert str(header.earliest_compatible_revision) == '4.0'
+    assert str(header.earliest_compatible_revision) == '4.00'
     assert header.firmware_revision.to_data() == b'\x04\x51\x01\x02\x03\x04'
     assert bytes(header.oem_data) == b'\xaa\xbb'
     # the header checksum

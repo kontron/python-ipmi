@@ -4,8 +4,9 @@ import pytest
 
 from array import array
 
-from pyipmi.fields import (VersionField, FruTypeLengthString,
-                           SdrTypeLengthString, auxiliary_to_string)
+from pyipmi.fields import (VersionField, IpmiVersionField,
+                           FruTypeLengthString, SdrTypeLengthString,
+                           auxiliary_to_string)
 from pyipmi.errors import DecodingError
 
 
@@ -52,6 +53,23 @@ def test_versionfield_without_auxiliary():
     assert version.auxiliary is None
     assert version.version_to_string(auxiliary=True) == '4.50'
     assert version.to_data() == b'\x04\x50'
+
+
+@pytest.mark.parametrize('data, string', [
+    # 4.05 must not be printed as 4.5, which reads as 4.50
+    (b'\x04\x05', '4.05'),
+    (b'\x04\x50', '4.50'),
+    (b'\x04\x00', '4.00'),
+    (b'\x7f\xff', '127.ff'),
+])
+def test_versionfield_minor_two_digits(data, string):
+    assert str(VersionField(data)) == string
+
+
+def test_ipmiversionfield():
+    # the IPMI version has one digit each, e.g. 2.0 and 1.5
+    assert str(IpmiVersionField((2, 0))) == '2.0'
+    assert str(IpmiVersionField((1, 5))) == '1.5'
 
 
 def test_auxiliary_to_string():
