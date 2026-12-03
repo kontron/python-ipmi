@@ -4,6 +4,7 @@ import pytest
 
 from array import array
 
+import pyipmi.msgs.chassis
 import pyipmi.msgs.device_messaging
 from pyipmi.utils import (ByteBuffer, chunks, check_completion_code,
                           check_rsp_completion_code)
@@ -179,3 +180,19 @@ def test_check_rsp_completion_code_unknown_desc():
         check_rsp_completion_code(rsp)
     assert ex.value.cc == 0x42
     assert ex.value.cc_desc == "Unknown error description"
+
+
+@pytest.mark.parametrize('rsp_name, cc, desc', [
+    ('SetSystemBootOptionsRsp', 0x81,
+     "attempt to set the 'set in progress' value (in parameter #0) when "
+     "not in the 'set complete' state. (This completion code provides a "
+     "way to recognize that another party has already 'claimed' the "
+     "parameters)"),
+    ('GetSystemBootOptionsRsp', 0x80, 'parameter not supported.'),
+])
+def test_check_rsp_completion_code_boot_options_desc(rsp_name, cc, desc):
+    rsp = getattr(pyipmi.msgs.chassis, rsp_name)()
+    decode_message(rsp, bytes([cc]))
+    with pytest.raises(CompletionCodeError) as ex:
+        check_rsp_completion_code(rsp)
+    assert ex.value.cc_desc == desc

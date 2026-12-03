@@ -508,9 +508,9 @@ CC_ERR_CMD_SPECIFIC_DESC = {
     },
     (NETFN_TRANSPORT, CMDID_SET_LAN_CONFIGURATION_PARAMETERS, None): {
         0x80: "parameter not supported.",
-        0x81: "attempt to set the 'set in progress' value (in parameter #0)"
-              "when not in the 'set complete' state. (This completion code"
-              "provides a way to recognize that another party has already"
+        0x81: "attempt to set the 'set in progress' value (in parameter #0) "
+              "when not in the 'set complete' state. (This completion code "
+              "provides a way to recognize that another party has already "
               "'claimed' the parameters)",
         0x82: "attempt to write read-only parameter",
         0x83: "attempt to read write-only parameter"
@@ -520,9 +520,9 @@ CC_ERR_CMD_SPECIFIC_DESC = {
     },
     (NETFN_TRANSPORT, CMDID_SET_SERIAL_MODEM_CONFIGURATION, None): {
         0x80: "parameter not supported.",
-        0x81: "attempt to set the 'set in progress' value (in parameter #0)"
-              "when not in the 'set complete' state. (This completion code"
-              "provides a way to recognize that another party has already"
+        0x81: "attempt to set the 'set in progress' value (in parameter #0) "
+              "when not in the 'set complete' state. (This completion code "
+              "provides a way to recognize that another party has already "
               "'claimed' the parameters)",
         0x82: "attempt to write read-only parameter",
         0x83: "attempt to read write-only parameter"
@@ -532,14 +532,14 @@ CC_ERR_CMD_SPECIFIC_DESC = {
     },
     (NETFN_CHASSIS, CMDID_SET_SYSTEM_BOOT_OPTIONS, None): {
         0x80: "parameter not supported.",
-        0x81: "attempt to set the 'set in progress' value (in parameter #0)"
-              "when not in the 'set complete' state. (This completion code"
-              "provides a way to recognize that another party has already"
+        0x81: "attempt to set the 'set in progress' value (in parameter #0) "
+              "when not in the 'set complete' state. (This completion code "
+              "provides a way to recognize that another party has already "
               "'claimed' the parameters)",
         0x82: "attempt to write read-only parameter"
     },
     (NETFN_CHASSIS, CMDID_GET_SYSTEM_BOOT_OPTIONS, None): {
-        0x80: "parameter not supported:"
+        0x80: "parameter not supported."
     },
     (NETFN_GROUP_EXTENSION, CMDID_GET_POWER_LIMIT, GROUP_EXTENSION_DCMI): {
         0x80: "no active set power limit"
