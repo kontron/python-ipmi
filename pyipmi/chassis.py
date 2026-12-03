@@ -24,7 +24,10 @@ the policies of :meth:`Chassis.set_power_restore_policy`, the
 :meth:`Chassis.get_system_restart_cause`, and the ``BOOT_PARAMETER_*``
 constants the boot option parameters of
 :meth:`Chassis.get_system_boot_options` and
-:meth:`Chassis.set_system_boot_options`. The ``BOOT_FLAGS_*_NAMES`` tables
+:meth:`Chassis.set_system_boot_options`. The ``BOOT_SET_IN_PROGRESS_NAMES``,
+``BOOT_VALID_BIT_CLEARING_NAMES`` and ``BOOT_INFO_ACKNOWLEDGE_NAMES`` tables
+name the values and bits of the parameters 0, 3 and 4, the
+``BOOT_FLAGS_*_NAMES`` tables
 and :func:`boot_device_instance_to_string` name the fields of the data 3 - 5
 of the boot flags parameter.
 
@@ -67,6 +70,36 @@ BOOT_PARAMETER_BOOT_INITIATOR_MAILBOX = 7
 BOOT_SET_COMPLETE = 0
 BOOT_SET_IN_PROGRESS = 1
 BOOT_COMMIT_WRITE = 2
+
+BOOT_SET_IN_PROGRESS_NAMES = {
+    BOOT_SET_COMPLETE: 'set complete',
+    BOOT_SET_IN_PROGRESS: 'set in progress',
+    BOOT_COMMIT_WRITE: 'commit write',
+}
+
+# the conditions of the BMC boot flag valid bit clearing parameter
+# (BOOT_PARAMETER_BMC_BOOT_FLAG_VALID_BIT_CLEARING) by their bit in data 1:
+# the BMC does not clear the boot flag valid bit on the condition if its
+# bit is 1b
+BOOT_VALID_BIT_CLEARING_NAMES = {
+    0: 'power up via power pushbutton or wake event',
+    1: 'pushbutton reset / soft reset',
+    2: 'reset/power cycle caused by watchdog timeout',
+    3: 'no Chassis Control command within 60 s after setting the flags',
+    4: 'reset/power cycle caused by PEF',
+}
+
+# the parties of the boot info acknowledge parameter
+# (BOOT_PARAMETER_BOOT_INFO_ACKNOWLEDGE) by their bit in data 2, the boot
+# initiator acknowledge data: the bit is 0b when the party has handled the
+# boot info
+BOOT_INFO_ACKNOWLEDGE_NAMES = {
+    0: 'BIOS/POST',
+    1: 'OS loader',
+    2: 'OS / service partition',
+    3: 'SMS',
+    4: 'OEM',
+}
 
 # the boot info acknowledge parameter (BOOT_PARAMETER_BOOT_INFO_ACKNOWLEDGE)
 # that withdraws the acknowledge of the BIOS/POST: the write mask and the
