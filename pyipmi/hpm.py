@@ -1041,7 +1041,7 @@ class ComponentPropertyCurrentVersion(ComponentProperty):
 
     def __str__(self) -> str:
         """Return the name and the value of the property."""
-        return f'Current version: {self.version}'
+        return f'Current version: {self.version.version_to_string(True)}'
 
 
 class ComponentPropertyDescriptionString(ComponentProperty):
@@ -1081,7 +1081,8 @@ class _ComponentPropertyOptionalVersion(ComponentProperty):
 
     def __str__(self) -> str:
         """Return the name and the value of the property."""
-        value = self.version if self.available else 'none'
+        value = (self.version.version_to_string(True) if self.available
+                 else 'none')
         return f'{self.NAME}: {value}'
 
 
