@@ -172,6 +172,17 @@ CONVERT_BOOT_DEVICE_TO_RAW = {
 }
 
 
+def _check_boot_flags_data(data: array, length: int) -> None:
+    """Check that the boot flags data has at least ``length`` bytes.
+
+    Raises:
+        ValueError: The data is shorter.
+    """
+    if len(data) < length:
+        raise ValueError(f'boot flags data too short: {len(data)} bytes, '
+                         f'expected at least {length}')
+
+
 def data_to_boot_mode(data: array) -> str:
     """Convert the boot flags response data to the boot mode string.
 
@@ -181,7 +192,11 @@ def data_to_boot_mode(data: array) -> str:
 
     Returns:
         ``'legacy'`` or ``'efi'``.
+
+    Raises:
+        ValueError: The data is empty.
     """
+    _check_boot_flags_data(data, 1)
     boot_mode_raw = (data[0] >> 5) & 1
     boot_mode = "legacy" if boot_mode_raw == 0 else "efi"
     return boot_mode
@@ -197,7 +212,11 @@ def data_to_boot_persistency(data: array) -> bool:
     Returns:
         True if the boot options apply to all future boots, False if they
         apply to the next boot only.
+
+    Raises:
+        ValueError: The data is empty.
     """
+    _check_boot_flags_data(data, 1)
     boot_persistent_raw = (data[0] >> 6) & 1
     return boot_persistent_raw == 1
 
@@ -213,8 +232,10 @@ def data_to_boot_device(data: array) -> BootDevice:
         The boot device.
 
     Raises:
+        ValueError: The data is shorter than 2 bytes.
         KeyError: The boot device code is reserved.
     """
+    _check_boot_flags_data(data, 2)
     boot_device_raw = (data[1] >> 2) & 0b1111
     return CONVERT_RAW_TO_BOOT_DEVICE[boot_device_raw]
 
@@ -571,6 +592,9 @@ class Chassis(IpmiMixin):
 
         Returns:
             ``'legacy'`` or ``'efi'``.
+
+        Raises:
+            ValueError: The BMC returned no boot flags data.
         """
         rsp = self.get_system_boot_options(BOOT_PARAMETER_BOOT_FLAGS)
         return data_to_boot_mode(rsp)
@@ -581,6 +605,9 @@ class Chassis(IpmiMixin):
         Returns:
             True if the boot configuration is applied to every future boot,
             False if it is only applied to the next boot.
+
+        Raises:
+            ValueError: The BMC returned no boot flags data.
         """
         rsp = self.get_system_boot_options(BOOT_PARAMETER_BOOT_FLAGS)
         return data_to_boot_persistency(rsp)
@@ -592,6 +619,8 @@ class Chassis(IpmiMixin):
             The boot device.
 
         Raises:
+            ValueError: The BMC returned less than 2 bytes of boot flags
+                data.
             KeyError: The boot device code is reserved.
         """
         rsp = self.get_system_boot_options(BOOT_PARAMETER_BOOT_FLAGS)

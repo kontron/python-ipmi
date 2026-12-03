@@ -347,6 +347,24 @@ def test_get_boot_options():
     assert ipmi.get_boot_device() == BootDevice.PXE
 
 
+@pytest.mark.parametrize('data, convert', [
+    ([], data_to_boot_mode),
+    ([], data_to_boot_persistency),
+    ([0x80], data_to_boot_device),
+])
+def test_boot_flags_data_too_short(data, convert):
+    with pytest.raises(ValueError, match='boot flags data too short'):
+        convert(array('B', data))
+
+
+def test_get_boot_device_data_too_short():
+    # a BMC that returns only the first byte of the boot flags
+    ipmi = create_ipmi(b'\x00\x01\x05\x80')
+    assert ipmi.get_boot_persistency() is False
+    with pytest.raises(ValueError, match='boot flags data too short'):
+        ipmi.get_boot_device()
+
+
 # the requests of set_boot_options(): set in progress, clear the BIOS/POST
 # acknowledge, the boot flags (valid, persistent, EFI, PXE), commit write
 # and set complete
