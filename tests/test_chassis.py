@@ -332,8 +332,46 @@ def test_get_boot_options():
     assert ipmi.get_boot_device() == BootDevice.PXE
 
 
+# the requests of set_boot_options(): set in progress, clear the BIOS/POST
+# acknowledge, the boot flags (valid, persistent, EFI, PXE), commit write
+# and set complete
+SET_IN_PROGRESS = ('SetSystemBootOptionsReq', b'\x00\x01')
+CLEAR_ACKNOWLEDGE = ('SetSystemBootOptionsReq', b'\x04\x01\x01')
+BOOT_FLAGS = ('SetSystemBootOptionsReq', b'\x05\xe0\x04\x00\x00\x00')
+COMMIT_WRITE = ('SetSystemBootOptionsReq', b'\x00\x02')
+SET_COMPLETE = ('SetSystemBootOptionsReq', b'\x00\x00')
+
+
 def test_set_boot_options():
     ipmi = create_ipmi(b'\x00')
     ipmi.set_boot_options(BootDevice.PXE, 'efi', True)
-    assert ipmi.requests == [
-        ('SetSystemBootOptionsReq', b'\x05\xe0\x04\x00\x00\x00')]
+    assert ipmi.requests == [SET_IN_PROGRESS, CLEAR_ACKNOWLEDGE, BOOT_FLAGS,
+                             COMMIT_WRITE, SET_COMPLETE]
+
+
+def test_set_boot_options_set_in_progress_rejected():
+    # the set in progress parameter is not written any more
+    ipmi = create_ipmi({'SetSystemBootOptions': [b'\xc1', b'\x00',
+                                                 b'\x00']})
+    ipmi.set_boot_options(BootDevice.PXE, 'efi', True)
+    assert ipmi.requests == [SET_IN_PROGRESS, CLEAR_ACKNOWLEDGE, BOOT_FLAGS]
+
+
+def test_set_boot_options_errors_ignored():
+    # the errors of the acknowledge and the commit write are ignored
+    ipmi = create_ipmi({'SetSystemBootOptions': [b'\x00', b'\x80', b'\x00',
+                                                 b'\x81', b'\x00']})
+    ipmi.set_boot_options(BootDevice.PXE, 'efi', True)
+    assert ipmi.requests == [SET_IN_PROGRESS, CLEAR_ACKNOWLEDGE, BOOT_FLAGS,
+                             COMMIT_WRITE, SET_COMPLETE]
+
+
+def test_set_boot_options_boot_flags_rejected():
+    # no commit write, but the set in progress is completed
+    ipmi = create_ipmi({'SetSystemBootOptions': [b'\x00', b'\x00', b'\xcc',
+                                                 b'\x00']})
+    with pytest.raises(CompletionCodeError) as e:
+        ipmi.set_boot_options(BootDevice.PXE, 'efi', True)
+    assert e.value.cc == 0xcc
+    assert ipmi.requests == [SET_IN_PROGRESS, CLEAR_ACKNOWLEDGE, BOOT_FLAGS,
+                             SET_COMPLETE]
