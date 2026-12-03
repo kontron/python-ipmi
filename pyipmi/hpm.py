@@ -1397,7 +1397,8 @@ class UpgradeImageHeaderRecord:
         string.append(f" Inacc. Timeout:   {self.inaccessibility_timeout}")
         string.append(" Earliest comp.:   "
                       f"{self.earliest_compatible_revision}")
-        string.append(f" firmware Revision:{self.firmware_revision}")
+        string.append(" firmware Revision:"
+                      f"{self.firmware_revision.version_to_string(True)}")
         string.append(f" OEM data len:     {self.oem_data_length}")
         return "\n".join(string)
 
@@ -1631,7 +1632,9 @@ class UpgradeActionRecordUploadForUpgrade(UpgradeActionRecord):
     def __str__(self) -> str:
         """Return the action record fields as multi-line string."""
         string = [UpgradeActionRecord.__str__(self)]
-        string.append(f" Firmware Version: {self.firmware_version}")
+        assert self.firmware_version is not None
+        string.append(" Firmware Version: "
+                      f"{self.firmware_version.version_to_string(True)}")
         string.append(f" Description:      {self.firmware_description_string}")
         string.append(f" Firmware Length:  {self.firmware_length}")
         return "\n".join(string)
