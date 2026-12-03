@@ -489,10 +489,40 @@ class Chassis(IpmiMixin):
                              'range 0 - 255')
         self.send_message_by_name('SetPowerCycleInterval', interval=interval)
 
+    def get_boot_option_parameter(self, parameter_selector: int,
+                                  set_selector: int = 0,
+                                  block_selector: int = 0
+                                  ) -> BootOptionParameter:
+        """Get a boot option parameter with its version and validity.
+
+        Args:
+            parameter_selector: The parameter, one of the
+                ``BOOT_PARAMETER_*`` constants.
+            set_selector: The set selector of the parameter.
+            block_selector: The block selector of the parameter.
+
+        Returns:
+            The parameter.
+
+        Raises:
+            CompletionCodeError: The BMC rejected the request, e.g. for an
+                unsupported parameter.
+        """
+        req = create_request_by_name('GetSystemBootOptions')
+        req.parameter_selector.boot_option_parameter_selector = parameter_selector
+        req.set_selector = set_selector
+        req.block_selector = block_selector
+        rsp = self.send_message(req)
+        check_rsp_completion_code(rsp)
+        return BootOptionParameter(rsp)
+
     def get_system_boot_options(self, parameter_selector: int = 0,
                                 set_selector: int = 0,
                                 block_selector: int = 0) -> array:
-        """Get a boot option parameter.
+        """Get the data of a boot option parameter.
+
+        See :meth:`get_boot_option_parameter` for the version and the
+        validity of the parameter.
 
         Args:
             parameter_selector: The parameter, one of the
@@ -507,13 +537,10 @@ class Chassis(IpmiMixin):
             CompletionCodeError: The BMC rejected the request, e.g. for an
                 unsupported parameter.
         """
-        req = create_request_by_name('GetSystemBootOptions')
-        req.parameter_selector.boot_option_parameter_selector = parameter_selector
-        req.set_selector = set_selector
-        req.block_selector = block_selector
-        rsp = self.send_message(req)
-        check_rsp_completion_code(rsp)
-        return rsp.data
+        parameter = self.get_boot_option_parameter(
+            parameter_selector, set_selector, block_selector)
+        assert parameter.data is not None
+        return parameter.data
 
     def set_system_boot_options(self, parameter_selector: int, data: ByteBuffer,
                                 mark_parameter_invalid: int = 0) -> None:
@@ -735,6 +762,26 @@ class ChassisCapabilities(State):
         self.system_management_device_address = \
             rsp.system_management_device_address
         self.bridge_device_address = rsp.bridge_device_address
+
+
+class BootOptionParameter(State):
+    """A boot option parameter of the Get System Boot Options command."""
+
+    #: The parameter version, 1 in IPMI v2.0.
+    version: int | None = None
+    #: The parameter, one of the ``BOOT_PARAMETER_*`` constants.
+    parameter_selector: int | None = None
+    #: False if the BMC marked the parameter invalid or locked.
+    valid: bool | None = None
+    #: The parameter data.
+    data: array | None = None
+
+    def _from_response(self, rsp: Message) -> None:
+        self.version = rsp.parameter_version.parameter_version
+        self.parameter_selector = \
+            rsp.parameter_valid.boot_option_parameter_selector
+        self.valid = not rsp.parameter_valid.parameter_validity
+        self.data = rsp.data
 
 
 class SystemRestartCause(State):

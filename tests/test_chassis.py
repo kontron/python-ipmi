@@ -325,6 +325,21 @@ def test_get_system_boot_options():
     assert list(data) == [0xe0, 0x04, 0, 0, 0]
 
 
+@pytest.mark.parametrize('rsp, valid', [
+    (BOOT_OPTIONS_RSP, True),
+    # bit 7 of the parameter selector: invalid or locked
+    (b'\x00\x01\x85\xe0\x04\x00\x00\x00', False),
+])
+def test_get_boot_option_parameter(rsp, valid):
+    ipmi = create_ipmi(rsp)
+    parameter = ipmi.get_boot_option_parameter(5)
+    assert ipmi.requests == [('GetSystemBootOptionsReq', b'\x05\x00\x00')]
+    assert parameter.version == 1
+    assert parameter.parameter_selector == 5
+    assert parameter.valid is valid
+    assert list(parameter.data) == [0xe0, 0x04, 0, 0, 0]
+
+
 def test_get_boot_options():
     ipmi = create_ipmi(BOOT_OPTIONS_RSP)
     assert ipmi.get_boot_mode() == 'efi'
