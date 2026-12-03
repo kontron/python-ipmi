@@ -5,7 +5,7 @@ import pytest
 from array import array
 
 from pyipmi.fields import (VersionField, FruTypeLengthString,
-                           SdrTypeLengthString)
+                           SdrTypeLengthString, auxiliary_to_string)
 from pyipmi.errors import DecodingError
 
 
@@ -35,6 +35,27 @@ def test_versionfield_invalid_bcd(minor):
     # 0xa - 0xf are no BCD digits, e.g. 0x1a must not be decoded as 1
     with pytest.raises(DecodingError):
         VersionField(bytes([1, minor]))
+
+
+def test_versionfield_auxiliary():
+    version = VersionField(b'\x04\x50\x01\x03\x00\x00')
+    assert list(version.auxiliary) == [1, 3, 0, 0]
+    assert version.version_to_string() == '4.50'
+    assert str(version) == '4.50'
+    assert version.version_to_string(auxiliary=True) == \
+        '4.50 (aux [01 03 00 00])'
+    assert version.to_data() == b'\x04\x50\x01\x03\x00\x00'
+
+
+def test_versionfield_without_auxiliary():
+    version = VersionField(b'\x04\x50')
+    assert version.auxiliary is None
+    assert version.version_to_string(auxiliary=True) == '4.50'
+    assert version.to_data() == b'\x04\x50'
+
+
+def test_auxiliary_to_string():
+    assert auxiliary_to_string([0x0b, 0x0a, 0x0d, 0x00]) == '[0b 0a 0d 00]'
 
 
 def test_FruTypeLengthString_6bitascii():
