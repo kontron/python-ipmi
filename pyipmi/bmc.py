@@ -33,7 +33,7 @@ from array import array
 from .msgs import create_request_by_name, Message
 from .utils import check_rsp_completion_code
 from .state import State
-from .fields import VersionField
+from .fields import IpmiVersionField, VersionField
 from .constants import manufacturer_name
 from .mixin import IpmiMixin
 
@@ -258,7 +258,7 @@ class DeviceId(State):
             self-initialization is in progress. Despite its name, the
             device is in normal operation if this is False.
         fw_revision (VersionField): The firmware revision.
-        ipmi_version (VersionField): The IPMI version, e.g. 2.0.
+        ipmi_version (IpmiVersionField): The IPMI version, e.g. 2.0.
         manufacturer_id (int): The IANA manufacturer ID.
         manufacturer_name (str | None): The name of a well known
             manufacturer, see :func:`pyipmi.constants.manufacturer_name`.
@@ -304,7 +304,7 @@ class DeviceId(State):
         self.fw_revision = VersionField(
             (rsp.firmware_revision.major, rsp.firmware_revision.minor))
 
-        self.ipmi_version = VersionField(
+        self.ipmi_version = IpmiVersionField(
             (rsp.ipmi_version & 0xf, (rsp.ipmi_version >> 4) & 0xf))
 
         self.manufacturer_id = rsp.manufacturer_id

@@ -109,17 +109,38 @@ class VersionField:
         else:
             raise DecodingError(f'invalid BCD minor version 0x{data[1]:02x}')
 
+    def _minor_to_string(self) -> str:
+        """Return the two BCD digits of the minor version, like ipmitool."""
+        if self.minor == 0xff:
+            return 'ff'
+        return f'{self.minor:02d}'
+
     def version_to_string(self, auxiliary: bool = False) -> str:
-        """Return the version as string, e.g. ``'4.50'``.
+        """Return the version as string, e.g. ``'4.50'`` or ``'4.05'``.
+
+        The minor version has two digits, so that 4.05 is not printed as
+        4.5, which reads as 4.50. The minor version 0xff is printed as
+        ``ff``.
 
         Args:
             auxiliary: Append the auxiliary revision if the field has one,
                 e.g. ``'4.50 (aux [01 03 00 00])'``.
         """
-        version = f"{self.major}.{self.minor}"
+        version = f"{self.major}.{self._minor_to_string()}"
         if auxiliary and self.auxiliary is not None:
             version += f' (aux {auxiliary_to_string(self.auxiliary)})'
         return version
+
+
+class IpmiVersionField(VersionField):
+    """The IPMI version of Get Device ID, e.g. 2.0.
+
+    The major and the minor version are one BCD digit each, so the minor
+    version is printed with one digit.
+    """
+
+    def _minor_to_string(self) -> str:
+        return f'{self.minor}'
 
 
 def _unpack6bitascii(data: Sequence[int]) -> str:
