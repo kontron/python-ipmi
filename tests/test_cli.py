@@ -713,7 +713,11 @@ class TestChassisCommands:
             '   - Boot Flag Valid\n'
             '   - Options apply to all future boots\n'
             '   - BIOS PC Compatible (legacy) boot\n'
-            '   - Boot Device Selector : [0x1] pxe\n')
+            '   - Boot Device Selector : [0x1] pxe\n'
+            '   - BIOS Verbosity : [0x0] system default\n'
+            '   - Console Redirection control : [0x0] per BIOS configuration (system default)\n'
+            '   - BIOS Mux Control Override : [0x0] BIOS uses the recommended mux setting at the end of POST\n'
+            '   - Device Instance Selector : [0x00] no specific device instance\n')
 
     @pytest.mark.parametrize('data, flags', [
         # no boot flags set, e.g. after the BMC cleared them
@@ -721,7 +725,11 @@ class TestChassisCommands:
             '   - Boot Flag Invalid\n'
             '   - Options apply to only next boot\n'
             '   - BIOS PC Compatible (legacy) boot\n'
-            '   - Boot Device Selector : [0x0] no override\n')),
+            '   - Boot Device Selector : [0x0] no override\n'
+            '   - BIOS Verbosity : [0x0] system default\n'
+            '   - Console Redirection control : [0x0] per BIOS configuration (system default)\n'
+            '   - BIOS Mux Control Override : [0x0] BIOS uses the recommended mux setting at the end of POST\n'
+            '   - Device Instance Selector : [0x00] no specific device instance\n')),
         # valid, next boot only, EFI, CMOS clear, lock keyboard, reserved
         # device 0xa, screen blank, lock out reset buttons
         (b'\xa0\xeb\x00\x00\x00', (
@@ -732,7 +740,48 @@ class TestChassisCommands:
             '   - Lock Keyboard\n'
             '   - Boot Device Selector : [0xa] reserved\n'
             '   - Screen Blank\n'
-            '   - Lock out Reset buttons\n')),
+            '   - Lock out Reset buttons\n'
+            '   - BIOS Verbosity : [0x0] system default\n'
+            '   - Console Redirection control : [0x0] per BIOS configuration (system default)\n'
+            '   - BIOS Mux Control Override : [0x0] BIOS uses the recommended mux setting at the end of POST\n'
+            '   - Device Instance Selector : [0x00] no specific device instance\n')),
+        # data 3 - 5 with all bits set: power and sleep button lockout,
+        # reserved verbosity, progress event traps, password bypass,
+        # reserved console redirection, shared mode, reserved mux control,
+        # internal device instance 15
+        (b'\x80\x04\xff\xff\xff', (
+            '   - Boot Flag Valid\n'
+            '   - Options apply to only next boot\n'
+            '   - BIOS PC Compatible (legacy) boot\n'
+            '   - Boot Device Selector : [0x1] pxe\n'
+            '   - Lock out (power off/sleep request) via Power Button\n'
+            '   - BIOS Verbosity : [0x3] reserved\n'
+            '   - Force progress event traps\n'
+            '   - User password bypass\n'
+            '   - Lock out Sleep Button\n'
+            '   - Console Redirection control : [0x3] reserved\n'
+            '   - BIOS Shared Mode Override\n'
+            '   - BIOS Mux Control Override : [0x7] reserved\n'
+            '   - Device Instance Selector : [0x1f] internal device instance 15\n')),
+        # quiet display, console redirection enabled, mux to BMC, external
+        # device instance 2
+        (b'\x80\x08\x22\x01\x02', (
+            '   - Boot Flag Valid\n'
+            '   - Options apply to only next boot\n'
+            '   - BIOS PC Compatible (legacy) boot\n'
+            '   - Boot Device Selector : [0x2] default hard drive\n'
+            '   - BIOS Verbosity : [0x1] request quiet display\n'
+            '   - Console Redirection control : [0x2] request console redirection enabled\n'
+            '   - BIOS Mux Control Override : [0x1] force mux to BMC at the end of POST\n'
+            '   - Device Instance Selector : [0x02] external device instance 2\n')),
+        # a BMC that returns only three bytes
+        (b'\x80\x00\x40', (
+            '   - Boot Flag Valid\n'
+            '   - Options apply to only next boot\n'
+            '   - BIOS PC Compatible (legacy) boot\n'
+            '   - Boot Device Selector : [0x0] no override\n'
+            '   - BIOS Verbosity : [0x2] request verbose display\n'
+            '   - Console Redirection control : [0x0] per BIOS configuration (system default)\n')),
     ])
     def test_bootparam_get_boot_flags_decoded(self, capsys, data, flags):
         self.run('bootparam get 5', b'\x00\x01\x05' + data)

@@ -1843,6 +1843,38 @@ def print_boot_flags(data: array) -> None:
         print('   - Screen Blank')
     if data[1] & 0x01:
         print('   - Lock out Reset buttons')
+    if len(data) >= 3:
+        print_boot_flags_data3(data[2])
+    if len(data) >= 4:
+        if data[3] & 0x08:
+            print('   - BIOS Shared Mode Override')
+        raw = data[3] & 0x07
+        name = pyipmi.chassis.BOOT_FLAGS_BIOS_MUX_CONTROL_NAMES.get(
+            raw, 'reserved')
+        print(f'   - BIOS Mux Control Override : [0x{raw:x}] {name}')
+    if len(data) >= 5:
+        raw = data[4] & 0x1f
+        name = pyipmi.chassis.boot_device_instance_to_string(raw)
+        print(f'   - Device Instance Selector : [0x{raw:02x}] {name}')
+
+
+def print_boot_flags_data3(value: int) -> None:
+    """Print the decoded data 3 of the boot flags parameter."""
+    if value & 0x80:
+        print('   - Lock out (power off/sleep request) via Power Button')
+    raw = (value >> 5) & 0x03
+    name = pyipmi.chassis.BOOT_FLAGS_BIOS_VERBOSITY_NAMES.get(raw, 'reserved')
+    print(f'   - BIOS Verbosity : [0x{raw:x}] {name}')
+    if value & 0x10:
+        print('   - Force progress event traps')
+    if value & 0x08:
+        print('   - User password bypass')
+    if value & 0x04:
+        print('   - Lock out Sleep Button')
+    raw = value & 0x03
+    name = pyipmi.chassis.BOOT_FLAGS_CONSOLE_REDIRECTION_NAMES.get(
+        raw, 'reserved')
+    print(f'   - Console Redirection control : [0x{raw:x}] {name}')
 
 
 def boot_parameter(value: str) -> int:

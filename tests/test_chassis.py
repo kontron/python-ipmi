@@ -7,6 +7,7 @@ from array import array
 from pyipmi.chassis import (ChassisStatus, data_to_boot_device,
                             data_to_boot_mode, data_to_boot_persistency,
                             boot_options_to_data, BootDevice,
+                            boot_device_instance_to_string,
                             ChassisCapabilities,
                             POWER_RESTORE_POLICY_ALWAYS_OFF,
                             POWER_RESTORE_POLICY_RESTORE_PREVIOUS,
@@ -355,6 +356,18 @@ def test_get_boot_options():
 def test_boot_flags_data_too_short(data, convert):
     with pytest.raises(ValueError, match='boot flags data too short'):
         convert(array('B', data))
+
+
+@pytest.mark.parametrize('instance, name', [
+    (0, 'no specific device instance'),
+    (1, 'external device instance 1'),
+    (15, 'external device instance 15'),
+    (16, 'reserved'),
+    (17, 'internal device instance 1'),
+    (31, 'internal device instance 15'),
+])
+def test_boot_device_instance_to_string(instance, name):
+    assert boot_device_instance_to_string(instance) == name
 
 
 def test_get_boot_device_data_too_short():

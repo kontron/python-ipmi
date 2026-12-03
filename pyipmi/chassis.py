@@ -24,7 +24,9 @@ the policies of :meth:`Chassis.set_power_restore_policy`, the
 :meth:`Chassis.get_system_restart_cause`, and the ``BOOT_PARAMETER_*``
 constants the boot option parameters of
 :meth:`Chassis.get_system_boot_options` and
-:meth:`Chassis.set_system_boot_options`.
+:meth:`Chassis.set_system_boot_options`. The ``BOOT_FLAGS_*_NAMES`` tables
+and :func:`boot_device_instance_to_string` name the fields of the data 3 - 5
+of the boot flags parameter.
 
 Example:
     Boot from the network once and power cycle the system::
@@ -122,6 +124,50 @@ def restart_cause_to_string(cause: int) -> str:
         The description, 'reserved (0x..)' for an unknown cause.
     """
     return RESTART_CAUSE_NAMES.get(cause, f'reserved (0x{cause:x})')
+
+
+# the BIOS verbosity of the boot flags, data 3 bits [6:5]
+BOOT_FLAGS_BIOS_VERBOSITY_NAMES = {
+    0: 'system default',
+    1: 'request quiet display',
+    2: 'request verbose display',
+}
+
+# the console redirection control of the boot flags, data 3 bits [1:0]
+BOOT_FLAGS_CONSOLE_REDIRECTION_NAMES = {
+    0: 'per BIOS configuration (system default)',
+    1: 'suppress console redirection',
+    2: 'request console redirection enabled',
+}
+
+# the BIOS mux control override of the boot flags, data 4 bits [2:0]
+BOOT_FLAGS_BIOS_MUX_CONTROL_NAMES = {
+    0: 'BIOS uses the recommended mux setting at the end of POST',
+    1: 'force mux to BMC at the end of POST',
+    2: 'force mux to system at the end of POST',
+}
+
+
+def boot_device_instance_to_string(instance: int) -> str:
+    """Return the description of a device instance selector.
+
+    The device instance selector is data 5 bits [4:0] of the boot flags.
+    It selects the instance of the device type of the boot device
+    selector.
+
+    Args:
+        instance: The device instance selector, 0 - 31.
+
+    Returns:
+        The description, 'reserved' for 10000b.
+    """
+    if instance == 0:
+        return 'no specific device instance'
+    if 1 <= instance <= 15:
+        return f'external device instance {instance}'
+    if 17 <= instance <= 31:
+        return f'internal device instance {instance - 16}'
+    return 'reserved'
 
 
 class BootDevice(str, Enum):
