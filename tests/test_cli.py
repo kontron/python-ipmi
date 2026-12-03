@@ -1148,6 +1148,15 @@ def test_bmc_info_manufacturer_name(capsys, manufacturer, name):
     # the IDs are shown in decimal and hex
     assert 'Device ID:          4 (0x04)\n' in out
     assert 'Product ID:         1701 (0x06a5)\n' in out
+    assert 'Aux Firmware Rev Info' not in out
+
+
+def test_bmc_info_aux(capsys):
+    ipmi = create_ipmi(b'\x00\x04\x00\x01\x00\x02\x00\x98\x3a\x00\xa5\x06'
+                       b'\x01\x02\x03\x0a')
+    cli.cmd_bmc_info(ipmi, None)
+    assert capsys.readouterr().out.endswith(
+        'Aux Firmware Rev Info:  [01 02 03 0a]\n')
 
 
 class TestHpmInfo:

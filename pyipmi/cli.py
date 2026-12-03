@@ -260,7 +260,7 @@ Additional Device Support:
 
     if device_id.aux is not None:
         print("Aux Firmware Rev Info:  "
-              f"[{' '.join(f'{d:02x}' for d in device_id.aux):s}]")
+              f"{pyipmi.fields.auxiliary_to_string(device_id.aux)}")
 
 
 def cmd_bmc_reset(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
