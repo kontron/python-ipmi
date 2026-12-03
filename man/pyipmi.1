@@ -299,10 +299,11 @@ Get a system boot option parameter
 
 .TP
 \fB{get}\fR
+get: read the parameter and print its data
 
 .TP
 \fB<parameter>\fR
-the parameter number, 0 \- 127, e.g. 5 for the boot flags
+the parameter number, 0 \- 127: 0: set in progress, 1: service partition selector, 2: service partition scan, 3: BMC boot flag valid bit clearing, 4: boot info acknowledge, 5: boot flags, 6: boot initiator info, 7: boot initiator mailbox (block 0), 8 \- 95: reserved, 96 \- 127: OEM; the data of 0 \- 7 is decoded
 
 .SH COMMAND \fI\,'pyipmi fru'\/\fR
 usage: pyipmi fru [\-h] <command> ...

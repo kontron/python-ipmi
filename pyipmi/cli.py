@@ -1813,9 +1813,6 @@ def cmd_chassis_bootdev(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
 
 def print_boot_flags(data: array) -> None:
     """Print the decoded boot flags parameter (5) of the boot options."""
-    if len(data) < 2:
-        print('  Boot flags data too short')
-        return
     print(' Boot Flags :')
     if data[0] & 0x80:
         print('   - Boot Flag Valid')
@@ -1877,6 +1874,87 @@ def print_boot_flags_data3(value: int) -> None:
     print(f'   - Console Redirection control : [0x{raw:x}] {name}')
 
 
+def print_boot_set_in_progress(data: array) -> None:
+    """Print the decoded set in progress parameter (0)."""
+    raw = data[0] & 0x03
+    name = pyipmi.chassis.BOOT_SET_IN_PROGRESS_NAMES.get(raw, 'reserved')
+    print(f' Set In Progress : [0x{raw:x}] {name}')
+
+
+def print_boot_service_partition_selector(data: array) -> None:
+    """Print the decoded service partition selector parameter (1)."""
+    name = 'unspecified' if data[0] == 0 else f'{data[0]:d}'
+    print(f' Service Partition Selector : [0x{data[0]:02x}] {name}')
+
+
+def print_boot_service_partition_scan(data: array) -> None:
+    """Print the decoded service partition scan parameter (2)."""
+    print(' Service Partition Scan :')
+    requested = 'requested' if data[0] & 0x02 else 'not requested'
+    print(f'   - BIOS scan for the service partition : {requested}')
+    discovered = 'discovered' if data[0] & 0x01 else 'not discovered'
+    print(f'   - Service partition : {discovered}')
+
+
+def print_boot_valid_bit_clearing(data: array) -> None:
+    """Print the decoded BMC boot flag valid bit clearing parameter (3)."""
+    print(' BMC Boot Flag Valid Bit Clearing :')
+    for bit, name in pyipmi.chassis.BOOT_VALID_BIT_CLEARING_NAMES.items():
+        clear = 'no' if data[0] & (1 << bit) else 'yes'
+        print(f'   - Clear valid bit on {name} : {clear}')
+
+
+def print_boot_info_acknowledge(data: array) -> None:
+    """Print the decoded boot info acknowledge parameter (4)."""
+    # data 1, the write mask, is write-only and read as 00h
+    print(' Boot Info Acknowledge :')
+    for bit, name in pyipmi.chassis.BOOT_INFO_ACKNOWLEDGE_NAMES.items():
+        handled = 'not handled' if data[1] & (1 << bit) else 'handled'
+        print(f'   - {name} : {handled}')
+
+
+def print_boot_initiator_info(data: array) -> None:
+    """Print the decoded boot initiator info parameter (6)."""
+    session_id = int.from_bytes(bytes(data[1:5]), 'little')
+    timestamp = int.from_bytes(bytes(data[5:9]), 'little')
+    print(' Boot Initiator Info :')
+    print(f'   - Channel Number : {data[0] & 0x0f:d}')
+    print(f'   - Session ID : 0x{session_id:08x}')
+    print(f'   - Timestamp : [0x{timestamp:08x}] '
+          f'{pyipmi.sel.timestamp_to_string(timestamp)}')
+
+
+def print_boot_initiator_mailbox(data: array) -> None:
+    """Print the decoded boot initiator mailbox parameter (7)."""
+    print(' Boot Initiator Mailbox :')
+    print(f'   - Block Selector : {data[0]:d}')
+    if data[0] == 0 and len(data) >= 4:
+        iana = int.from_bytes(bytes(data[1:4]), 'little')
+        print(f'   - IANA Enterprise Number : {iana:d} (0x{iana:06x})')
+    print(f"   - Block Data : {bytes(data[1:]).hex(' ') or 'none'}")
+
+
+# the decoders of the boot option parameters and the minimum length of
+# their data
+BOOT_PARAMETER_PRINTERS: dict[int, tuple[int, Callable[[array], None]]] = {
+    pyipmi.chassis.BOOT_PARAMETER_SET_IN_PROGRESS:
+        (1, print_boot_set_in_progress),
+    pyipmi.chassis.BOOT_PARAMETER_SERVICE_PARTITION_SELECTOR:
+        (1, print_boot_service_partition_selector),
+    pyipmi.chassis.BOOT_PARAMETER_SERVICE_PARTITION_SCAN:
+        (1, print_boot_service_partition_scan),
+    pyipmi.chassis.BOOT_PARAMETER_BMC_BOOT_FLAG_VALID_BIT_CLEARING:
+        (1, print_boot_valid_bit_clearing),
+    pyipmi.chassis.BOOT_PARAMETER_BOOT_INFO_ACKNOWLEDGE:
+        (2, print_boot_info_acknowledge),
+    pyipmi.chassis.BOOT_PARAMETER_BOOT_FLAGS: (2, print_boot_flags),
+    pyipmi.chassis.BOOT_PARAMETER_BOOT_INITIATOR_INFO:
+        (9, print_boot_initiator_info),
+    pyipmi.chassis.BOOT_PARAMETER_BOOT_INITIATOR_MAILBOX:
+        (1, print_boot_initiator_mailbox),
+}
+
+
 def boot_parameter(value: str) -> int:
     """Argument type for a boot option parameter, 0 - 127."""
     try:
@@ -1898,8 +1976,12 @@ def cmd_chassis_bootparam_get(ipmi: pyipmi.Ipmi,
     print(f'Boot parameter version: {parameter.version}')
     print(f'Boot parameter {args.parameter:d} is {validity}')
     print(f"Boot parameter data: {bytes(data).hex(' ') or 'none'}")
-    if args.parameter == pyipmi.chassis.BOOT_PARAMETER_BOOT_FLAGS:
-        print_boot_flags(data)
+    if args.parameter in BOOT_PARAMETER_PRINTERS:
+        min_length, print_parameter = BOOT_PARAMETER_PRINTERS[args.parameter]
+        if len(data) < min_length:
+            print('  Boot parameter data too short')
+        else:
+            print_parameter(data)
 
 
 def cmd_picmg_get_power(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
@@ -2738,10 +2820,16 @@ def build_parser() -> argparse.ArgumentParser:
                         'boot only, legacy boot)')
     p = group.command('bootparam', cmd_chassis_bootparam_get,
                       'Get a system boot option parameter')
-    p.add_argument('action', choices=('get',))
+    p.add_argument('action', choices=('get',),
+                   help='get: read the parameter and print its data')
     p.add_argument('parameter', type=boot_parameter, metavar='<parameter>',
-                   help='the parameter number, 0 - 127, e.g. 5 for the boot '
-                        'flags')
+                   help='the parameter number, 0 - 127: 0: set in progress, '
+                        '1: service partition selector, 2: service '
+                        'partition scan, 3: BMC boot flag valid bit '
+                        'clearing, 4: boot info acknowledge, 5: boot flags, '
+                        '6: boot initiator info, 7: boot initiator mailbox '
+                        '(block 0), 8 - 95: reserved, 96 - 127: OEM; the '
+                        'data of 0 - 7 is decoded')
 
     group = commands.group('fru', 'Print and read built-in FRU')
     p = group.command('print', cmd_fru_print, 'Print FRU inventory')

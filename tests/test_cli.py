@@ -797,24 +797,90 @@ class TestChassisCommands:
             'Boot parameter version: 1\n'
             'Boot parameter 5 is valid/unlocked\n'
             'Boot parameter data: 80\n'
-            '  Boot flags data too short\n')
+            '  Boot parameter data too short\n')
 
-    def test_bootparam_get_other(self, capsys):
-        ipmi = self.run('bootparam get 3', b'\x00\x01\x03\x1f')
+    def test_bootparam_get_oem(self, capsys):
+        # an OEM parameter is printed only in hex
+        ipmi = self.run('bootparam get 96', b'\x00\x01\x60\x1f')
         assert ipmi.requests == [('GetSystemBootOptionsReq',
-                                  b'\x03\x00\x00')]
+                                  b'\x60\x00\x00')]
         assert capsys.readouterr().out == (
             'Boot parameter version: 1\n'
-            'Boot parameter 3 is valid/unlocked\n'
+            'Boot parameter 96 is valid/unlocked\n'
             'Boot parameter data: 1f\n')
 
     def test_bootparam_get_invalid(self, capsys):
         # bit 7 of the parameter selector: invalid or locked
-        self.run('bootparam get 3', b'\x00\x01\x83\x1f')
+        self.run('bootparam get 96', b'\x00\x01\xe0\x1f')
         assert capsys.readouterr().out == (
             'Boot parameter version: 1\n'
-            'Boot parameter 3 is invalid/locked\n'
+            'Boot parameter 96 is invalid/locked\n'
             'Boot parameter data: 1f\n')
+
+    @pytest.mark.parametrize('parameter, data, decoded', [
+        (0, b'\x00', ' Set In Progress : [0x0] set complete\n'),
+        (0, b'\x01', ' Set In Progress : [0x1] set in progress\n'),
+        (0, b'\xfe', ' Set In Progress : [0x2] commit write\n'),
+        (0, b'\x03', ' Set In Progress : [0x3] reserved\n'),
+        (1, b'\x00', ' Service Partition Selector : [0x00] unspecified\n'),
+        (1, b'\x05', ' Service Partition Selector : [0x05] 5\n'),
+        (2, b'\x00', (
+            ' Service Partition Scan :\n'
+            '   - BIOS scan for the service partition : not requested\n'
+            '   - Service partition : not discovered\n')),
+        (2, b'\x03', (
+            ' Service Partition Scan :\n'
+            '   - BIOS scan for the service partition : requested\n'
+            '   - Service partition : discovered\n')),
+        # don't clear on power up, watchdog and PEF
+        (3, b'\x15', (
+            ' BMC Boot Flag Valid Bit Clearing :\n'
+            '   - Clear valid bit on power up via power pushbutton or wake event : no\n'
+            '   - Clear valid bit on pushbutton reset / soft reset : yes\n'
+            '   - Clear valid bit on reset/power cycle caused by watchdog timeout : no\n'
+            '   - Clear valid bit on no Chassis Control command within 60 s after setting the flags : yes\n'
+            '   - Clear valid bit on reset/power cycle caused by PEF : no\n')),
+        # write mask 00h, the BIOS/POST and SMS have not handled the info
+        (4, b'\x00\x09', (
+            ' Boot Info Acknowledge :\n'
+            '   - BIOS/POST : not handled\n'
+            '   - OS loader : handled\n'
+            '   - OS / service partition : handled\n'
+            '   - SMS : not handled\n'
+            '   - OEM : handled\n')),
+        # channel 1, session 0x12345678, 2024-01-01 00:00:00
+        (6, b'\xf1\x78\x56\x34\x12\x80\x00\x92\x65', (
+            ' Boot Initiator Info :\n'
+            '   - Channel Number : 1\n'
+            '   - Session ID : 0x12345678\n'
+            '   - Timestamp : [0x65920080] 2024-01-01 00:00:00\n')),
+        # block 0 with the IANA enterprise number 674
+        (7, b'\x00\xa2\x02\x00\x01\x02', (
+            ' Boot Initiator Mailbox :\n'
+            '   - Block Selector : 0\n'
+            '   - IANA Enterprise Number : 674 (0x0002a2)\n'
+            '   - Block Data : a2 02 00 01 02\n')),
+        (7, b'\x01\xaa\xbb', (
+            ' Boot Initiator Mailbox :\n'
+            '   - Block Selector : 1\n'
+            '   - Block Data : aa bb\n')),
+    ])
+    def test_bootparam_get_decoded(self, capsys, parameter, data, decoded):
+        self.run(f'bootparam get {parameter}',
+                 bytes([0x00, 0x01, parameter]) + data)
+        assert capsys.readouterr().out == (
+            'Boot parameter version: 1\n'
+            f'Boot parameter {parameter} is valid/unlocked\n'
+            f"Boot parameter data: {data.hex(' ')}\n" + decoded)
+
+    @pytest.mark.parametrize('parameter, data', [
+        (0, b''), (4, b'\x00'), (6, b'\x01\x00\x00\x00\x00\x00\x00\x00'),
+    ])
+    def test_bootparam_get_too_short(self, capsys, parameter, data):
+        self.run(f'bootparam get {parameter}',
+                 bytes([0x00, 0x01, parameter]) + data)
+        assert capsys.readouterr().out.endswith(
+            '  Boot parameter data too short\n')
 
     @pytest.mark.parametrize('parameter', ['128', '-1', 'flags'])
     def test_bootparam_get_invalid_parameter(self, capsys, parameter):
