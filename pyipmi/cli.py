@@ -1771,6 +1771,105 @@ def cmd_chassis_cycle_interval(ipmi: pyipmi.Ipmi,
     ipmi.set_power_cycle_interval(args.seconds)
 
 
+# the boot devices of 'chassis bootdev', named as in ipmitool
+CHASSIS_BOOT_DEVICES = {
+    'none': pyipmi.chassis.BootDevice.NO_OVERRIDE,
+    'pxe': pyipmi.chassis.BootDevice.PXE,
+    'disk': pyipmi.chassis.BootDevice.DEFAULT_HDD,
+    'safe': pyipmi.chassis.BootDevice.DEFAULT_HDD_SAFE,
+    'diag': pyipmi.chassis.BootDevice.DIAGNOSTIC,
+    'cdrom': pyipmi.chassis.BootDevice.CD,
+    'bios': pyipmi.chassis.BootDevice.BIOS,
+    'floppy': pyipmi.chassis.BootDevice.PRIMARY_USB,
+}
+
+# the options of 'chassis bootdev <device> options=...'
+CHASSIS_BOOTDEV_OPTIONS = ('persistent', 'efiboot')
+
+
+def bootdev_options(value: str) -> list[str]:
+    """Argument type for 'options=<option>[,<option>...]' of bootdev."""
+    name, sep, options = value.partition('=')
+    if name != 'options' or not sep or not options:
+        raise argparse.ArgumentTypeError(
+            f'invalid boot options: {value}, use options=<option>[,...]')
+    result = options.split(',')
+    for option in result:
+        if option not in CHASSIS_BOOTDEV_OPTIONS:
+            raise argparse.ArgumentTypeError(
+                f"invalid boot option: {option}, use "
+                f"{', '.join(CHASSIS_BOOTDEV_OPTIONS)}")
+    return result
+
+
+def cmd_chassis_bootdev(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
+    options = args.boot_options or []
+    persistent = 'persistent' in options
+    mode = 'efi' if 'efiboot' in options else 'legacy'
+    ipmi.set_boot_options(CHASSIS_BOOT_DEVICES[args.device], mode,
+                          persistent)
+    print(f'Set Boot Device to {args.device}')
+
+
+def print_boot_flags(data: array) -> None:
+    """Print the decoded boot flags parameter (5) of the boot options."""
+    if len(data) < 2:
+        print('  Boot flags data too short')
+        return
+    print(' Boot Flags :')
+    if data[0] & 0x80:
+        print('   - Boot Flag Valid')
+    else:
+        print('   - Boot Flag Invalid')
+    if pyipmi.chassis.data_to_boot_persistency(data):
+        print('   - Options apply to all future boots')
+    else:
+        print('   - Options apply to only next boot')
+    if pyipmi.chassis.data_to_boot_mode(data) == 'efi':
+        print('   - BIOS EFI boot')
+    else:
+        print('   - BIOS PC Compatible (legacy) boot')
+    if data[1] & 0x80:
+        print('   - CMOS Clear')
+    if data[1] & 0x40:
+        print('   - Lock Keyboard')
+    raw = (data[1] >> 2) & 0x0f
+    try:
+        device = str(pyipmi.chassis.data_to_boot_device(data).value)
+    except KeyError:
+        device = 'reserved'
+    print(f'   - Boot Device Selector : [0x{raw:x}] {device}')
+    if data[1] & 0x02:
+        print('   - Screen Blank')
+    if data[1] & 0x01:
+        print('   - Lock out Reset buttons')
+
+
+def boot_parameter(value: str) -> int:
+    """Argument type for a boot option parameter, 0 - 127."""
+    try:
+        parameter = int(value, 0)
+    except ValueError:
+        parameter = -1
+    if not 0 <= parameter <= 127:
+        raise argparse.ArgumentTypeError(f'invalid parameter: {value}, use '
+                                         '0 - 127')
+    return parameter
+
+
+def cmd_chassis_bootparam_get(ipmi: pyipmi.Ipmi,
+                              args: argparse.Namespace) -> None:
+    parameter = ipmi.get_boot_option_parameter(args.parameter)
+    data = parameter.data
+    assert data is not None
+    validity = 'valid/unlocked' if parameter.valid else 'invalid/locked'
+    print(f'Boot parameter version: {parameter.version}')
+    print(f'Boot parameter {args.parameter:d} is {validity}')
+    print(f"Boot parameter data: {bytes(data).hex(' ') or 'none'}")
+    if args.parameter == pyipmi.chassis.BOOT_PARAMETER_BOOT_FLAGS:
+        print_boot_flags(data)
+
+
 def cmd_picmg_get_power(ipmi: pyipmi.Ipmi, args: argparse.Namespace) -> None:
     pwr = ipmi.get_power_level(0, 0)
     print(pwr)
@@ -2591,6 +2690,25 @@ def build_parser() -> argparse.ArgumentParser:
                       'Set the time the power stays off in a power cycle')
     p.add_argument('seconds', type=auto_int, choices=range(256),
                    metavar='<seconds>', help='0 - 255')
+    p = group.command('bootdev', cmd_chassis_bootdev,
+                      'Set the boot device of the next or all future boots')
+    p.add_argument('device', choices=tuple(CHASSIS_BOOT_DEVICES),
+                   help='none: no override, pxe: network boot, disk: '
+                        'default hard drive, safe: default hard drive in '
+                        'safe mode, diag: diagnostic partition, cdrom: '
+                        'CD/DVD, bios: BIOS setup, floppy: primary '
+                        'removable media')
+    p.add_argument('boot_options', type=bootdev_options, nargs='?',
+                   metavar='options=<option>[,<option>...]',
+                   help='persistent applies the device to all future boots, '
+                        'efiboot requests an EFI boot (default: the next '
+                        'boot only, legacy boot)')
+    p = group.command('bootparam', cmd_chassis_bootparam_get,
+                      'Get a system boot option parameter')
+    p.add_argument('action', choices=('get',))
+    p.add_argument('parameter', type=boot_parameter, metavar='<parameter>',
+                   help='the parameter number, 0 - 127, e.g. 5 for the boot '
+                        'flags')
 
     group = commands.group('fru', 'Print and read built-in FRU')
     p = group.command('print', cmd_fru_print, 'Print FRU inventory')
