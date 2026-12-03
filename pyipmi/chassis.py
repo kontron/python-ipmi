@@ -67,8 +67,10 @@ BOOT_SET_IN_PROGRESS = 1
 BOOT_COMMIT_WRITE = 2
 
 # the boot info acknowledge parameter (BOOT_PARAMETER_BOOT_INFO_ACKNOWLEDGE)
-# that clears the acknowledge bit of the BIOS/POST: the write mask and the
-# acknowledge data, both with bit 0, the BIOS/POST bit
+# that withdraws the acknowledge of the BIOS/POST: the write mask and the
+# acknowledge data, both with bit 0, the BIOS/POST bit. A bit of the
+# acknowledge data is 0b when its party has handled the boot info, so
+# writing 1b marks the boot info as not yet handled by the BIOS/POST.
 BOOT_INFO_CLEAR_BIOS_ACKNOWLEDGE = (0x01, 0x01)
 
 # the power restore policies after AC/mains power returns
@@ -613,9 +615,9 @@ class Chassis(IpmiMixin):
         The boot flags are written in the sequence of ipmitool:
 
         1. The set in progress parameter is set to set in progress.
-        2. The BIOS/POST bit of the boot info acknowledge is cleared, else a
-           BIOS that acknowledged the boot info before ignores the new boot
-           flags.
+        2. The acknowledge of the BIOS/POST in the boot info acknowledge is
+           withdrawn by setting its bit to 1b, else a BIOS that acknowledged
+           the boot info before ignores the new boot flags.
         3. The boot flags are written, marked valid.
         4. The set in progress parameter is set to commit write if the boot
            flags were written,
