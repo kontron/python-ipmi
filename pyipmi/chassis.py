@@ -127,17 +127,17 @@ def restart_cause_to_string(cause: int) -> str:
 class BootDevice(str, Enum):
     """The boot devices of the boot flags, the values are their names."""
 
-    NO_OVERRIDE = "no override",
-    PXE = "pxe",
-    DEFAULT_HDD = "default hard drive",
-    DEFAULT_HDD_SAFE = "default hard drive safe mode",
-    DIAGNOSTIC = "diagnostic partition",
-    CD = "cd",
-    BIOS = "bios setup",
-    REMOTE_USB = "remote removable media",
-    PRIMARY_REMOTE = "primary remote media",
-    REMOTE_CD = "remote cd",
-    REMOTE_HDD = "remote hard drive",
+    NO_OVERRIDE = "no override"
+    PXE = "pxe"
+    DEFAULT_HDD = "default hard drive"
+    DEFAULT_HDD_SAFE = "default hard drive safe mode"
+    DIAGNOSTIC = "diagnostic partition"
+    CD = "cd"
+    BIOS = "bios setup"
+    REMOTE_USB = "remote removable media"
+    PRIMARY_REMOTE = "primary remote media"
+    REMOTE_CD = "remote cd"
+    REMOTE_HDD = "remote hard drive"
     PRIMARY_USB = "primary removable media (usb)"
 
 
