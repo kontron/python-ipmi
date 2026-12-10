@@ -877,6 +877,26 @@ def test_wait_until_new_firmware_comes_up_without_reset(fake_time):
     assert fake_time.sleeps == [1] * 5 + [5]
 
 
+def test_wait_until_new_firmware_comes_up_restart_between_polls(fake_time):
+    fake_time.tick = 1
+    # the old firmware names the activation, the restarted one does not
+    ipmi = create_ipmi({'GetUpgradeStatus': [b'\x00\x00\x35\x00',
+                                             b'\x00\x00\x35\x00',
+                                             b'\x00\x00\x34\x00'],
+                        'GetDeviceId': DEVICE_ID_RSP})
+    ipmi.wait_until_new_firmware_comes_up(timeout=50, interval=1)
+    # returns once the status no longer names the activation
+    assert fake_time.sleeps == [1, 1, 5]
+
+
+def test_wait_until_new_firmware_comes_up_activation_never_named(fake_time):
+    ipmi = create_ipmi({'GetUpgradeStatus': b'\x00\x00\x34\x00',
+                        'GetDeviceId': DEVICE_ID_RSP})
+    ipmi.wait_until_new_firmware_comes_up(timeout=5, interval=1)
+    # another command from the start says nothing of a restart
+    assert fake_time.sleeps == [1] * 5 + [5]
+
+
 def test_upgradeimageheaderrecord_invalid_signature():
     with pytest.raises(HpmError):
         UpgradeImageHeaderRecord(b'\x1f\x8b\x08\x00' + bytes(31))

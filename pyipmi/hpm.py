@@ -741,25 +741,35 @@ class Hpm(IpmiMixin):
                                          interval: float) -> None:
         """Wait until the controller answers again after the activation.
 
-        Only an answer after the controller was not accessible is from the
-        new firmware, before it may still be the old one. If the controller
-        does not become inaccessible, wait until the timeout.
+        An answer after the controller was not accessible is from the new
+        firmware, before it may still be the old one. A controller that
+        restarts between two polls is never seen inaccessible: its upgrade
+        status first names Activate Firmware as the last long duration
+        command, the restarted firmware knows nothing of the activation and
+        names another one. If neither is seen, wait until the timeout.
 
         Args:
             timeout: The maximum time in seconds to wait.
             interval: The interval in seconds of the polls.
         """
         was_inaccessible = False
+        saw_activation = False
         start_time = time.time()
         while time.time() < start_time + timeout:
             try:
-                self.get_upgrade_status()
+                status = self.get_upgrade_status()
                 self.get_device_id()
             except (IpmiTimeoutError, RetryError, OSError):
                 was_inaccessible = True
                 time.sleep(interval)
                 continue
             if was_inaccessible:
+                break
+            if (status.command_in_progress ==
+                    constants.CMDID_HPM_ACTIVATE_FIRMWARE):
+                saw_activation = True
+            elif saw_activation:
+                # restarted between the polls
                 break
             time.sleep(interval)
         time.sleep(5)
