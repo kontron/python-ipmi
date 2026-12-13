@@ -28,6 +28,8 @@ Name              Class
 ``rmcpplus``      :class:`RmcpPlus`, IPMI v2.0 over LAN (RMCP+)
 ``ipmitool``      :class:`Ipmitool`, the ``raw`` command of ipmitool
 ``ipmidev``       :class:`IpmiDev`, the Linux IPMI driver (``/dev/ipmi0``)
+``ipmidevssh``    :class:`IpmiDevSsh`, the Linux IPMI driver of a host, over
+                  SSH
 ``ipmbdev``       :class:`IpmbDev`, the Linux IPMB device driver
 ``aardvark``      :class:`Aardvark`, the Total Phase Aardvark I2C adapter
 ``openipmblink``  :class:`OpenIpmbLink`, the openipmblink IPMB bridge
@@ -54,6 +56,7 @@ from .kcm import Kcm
 from .ipmbdev import IpmbDev
 from .ipmbsim import IpmbSim
 from .ipmidev import IpmiDev
+from .ipmidevssh import IpmiDevSsh
 from .mock import Mock
 from .openipmblink import OpenIpmbLink
 from .rmcp import Rmcp
@@ -64,6 +67,7 @@ INTERFACES: list[type[Interface]] = [
     Aardvark,
     IpmbDev,
     IpmiDev,
+    IpmiDevSsh,
     Mock,
     Rmcp,
     RmcpPlus,
@@ -83,6 +87,8 @@ def create_interface(interface: str, *args: Any, **kwargs: Any) -> Any:
     * ``'ipmitool'`` (:class:`Ipmitool`): the ``raw`` command of ipmitool
     * ``'ipmidev'`` (:class:`IpmiDev`): the Linux IPMI driver
       (``/dev/ipmi0``)
+    * ``'ipmidevssh'`` (:class:`IpmiDevSsh`): the Linux IPMI driver of a
+      host, over SSH
     * ``'ipmbdev'`` (:class:`IpmbDev`): the Linux IPMB device driver
     * ``'aardvark'`` (:class:`Aardvark`): the Total Phase Aardvark I2C
       adapter

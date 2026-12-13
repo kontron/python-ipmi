@@ -348,6 +348,24 @@ ipmitool command:
 
     pyipmi -I ipmidev bmc info
 
+System interface of another host over SSH
+*****************************************
+
+The ``ipmidevssh`` interface sends the requests through the Linux IPMI driver of another host, e.g. the payload of a board tested from a lab machine. It logs in to the host over SSH and starts a small relay there with the host's ``python3``; nothing else has to be installed on the host. This side needs paramiko (``pip install python-ipmi[ipmidevssh]``). The targets are addressed as with ``ipmidev``.
+
+.. code:: python
+
+  interface = pyipmi.interfaces.create_interface('ipmidevssh',
+                                                 host='10.0.0.1',
+                                                 user='root',
+                                                 password='secret')
+  ipmi = pyipmi.create_connection(interface)
+  ipmi.target = pyipmi.Target(0x20)
+  ipmi.open()
+  ipmi.get_device_id()
+
+Without ``password`` and ``key_file`` the keys of the SSH agent and ``~/.ssh`` are tried. The host key is not checked. If the host is reset, the SSH session ends; open the connection again once the host is up.
+
 IPMB with openipmblink
 **********************
 

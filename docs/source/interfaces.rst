@@ -211,7 +211,7 @@ each interface decides how to reach it:
        ``-b`` for one bridge, additionally ``-T`` and ``-B`` for two. A
        routing of one hop addresses the BMC itself. Without routing,
        ``-t`` is the IPMB address of the target.
-   * - ``ipmidev``
+   * - ``ipmidev``, ``ipmidevssh``
      - The BMC (``0x20``, not bridged) is addressed through the system
        interface, other targets by an IPMB address on a channel, with at
        most one bridge.

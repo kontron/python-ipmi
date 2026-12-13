@@ -126,5 +126,6 @@ setup(name=name,
       ],
       extras_require={
           'rmcpplus': ['cryptography'],
+          'ipmidevssh': ['paramiko'],
       },
       )

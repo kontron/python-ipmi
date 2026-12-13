@@ -52,6 +52,9 @@ Interfaces
 .. autoclass:: pyipmi.interfaces.IpmiDev
    :no-members:
 
+.. autoclass:: pyipmi.interfaces.IpmiDevSsh
+   :no-members:
+
 .. autoclass:: pyipmi.interfaces.IpmbDev
    :no-members:
 
